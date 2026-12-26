@@ -1,0 +1,18 @@
+[Unit]
+Description=Poco X3 Room Hub (double-clap, Hey Hermes STT, Chotu-TTS-v0.3, HA/LFM3/Hermes backend)
+After=network-online.target llama-lfm3.service user@1000.service
+Wants=llama-lfm3.service
+
+[Service]
+User=user
+Group=user
+EnvironmentFile=-/etc/poco-hub/env
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
+CPUAffinity=0 1
+ExecStart=/usr/bin/python3 /opt/poco-hub/poco_hub.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

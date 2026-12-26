@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Hermes Room Display</title>
+<style>
+  :root {
+    --bg: #05070b;
+    --surface: rgba(255,255,255,0.045);
+    --surface-active: rgba(255,255,255,0.09);
+    --border: rgba(255,255,255,0.085);
+    --text: #f3f5f8;
+    --muted: rgba(243,245,248,0.58);
+    --dim: rgba(243,245,248,0.36);
+    --accent: #5b8cff;
+    --cyan: #38e0ff;
+    --violet: #a78bfa;
+    --green: #34d399;
+    --gold: #fbbf24;
+    --coral: #fb7185;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    user-select: none;
+  }
+  #stage {
+    width: 100%; height: 100%;
+    padding: clamp(24px, 4vh, 52px) clamp(22px, 5vw, 48px) clamp(18px, 3vh, 36px);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: clamp(14px, 2.2vh, 26px);
+    transform: translate(0px, 0px);
+  }
+  .top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: clamp(13px, 2.4vw, 22px);
+    color: var(--muted);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: clamp(12px, 2.1vw, 19px);
+  }
+  .dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: var(--green);
+  }
+  .dot.off { background: var(--coral); }
+  .dot.warn { background: var(--gold); }
+
+  .hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  #orb-btn {
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    padding: 0;
+    margin-bottom: clamp(12px, 2.2vh, 28px);
+    outline: none;
+  }
+  #orb {
+    width: clamp(130px, 26vw, 260px);
+    height: clamp(130px, 26vw, 260px);
+    display: block;
+  }
+  #clock {
+    font-size: clamp(78px, 21vw, 210px);
+    font-weight: 200;
+    letter-spacing: -0.045em;
+    line-height: 0.96;
+    font-variant-numeric: tabular-nums;
+  }
+  #date {
+    margin-top: clamp(10px, 1.5vh, 20px);
+    font-size: clamp(20px, 4.1vw, 40px);
+    font-weight: 400;
+    color: var(--muted);
+    letter-spacing: 0.01em;
+  }
+  #status-line {
+    margin-top: clamp(10px, 1.8vh, 22px);
+    font-size: clamp(15px, 2.8vw, 26px);
+    color: var(--accent);
+    letter-spacing: 0.02em;
+    min-height: 1.4em;
+  }
+  #transcript-box {
+    width: 100%;
+    max-width: 900px;
+    min-height: clamp(64px, 9vh, 130px);
+    padding: clamp(12px, 1.8vh, 22px) clamp(16px, 3vw, 30px);
+    border-radius: 22px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    margin-top: clamp(12px, 2vh, 24px);
+    text-align: left;
+  }
+  #transcript {
+    font-size: clamp(15px, 2.7vw, 25px);
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #reply {
+    font-size: clamp(16px, 3vw, 29px);
+    color: var(--text);
+    line-height: 1.28;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  #timer-banner {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    padding: clamp(12px, 1.6vh, 20px) clamp(18px, 3vw, 28px);
+    border-radius: 20px;
+    background: rgba(56, 224, 255, 0.12);
+    border: 1px solid rgba(56, 224, 255, 0.35);
+    font-size: clamp(18px, 3.4vw, 32px);
+    font-variant-numeric: tabular-nums;
+  }
+  #timer-banner.visible { display: flex; }
+
+  .cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: clamp(12px, 2.4vw, 24px);
+    width: 100%;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    padding: clamp(16px, 2.4vh, 28px) clamp(16px, 3vw, 28px);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: clamp(10px, 1.5vh, 18px);
+  }
+  .card-wide { grid-column: 1 / -1; }
+  .card-label {
+    font-size: clamp(12px, 2.1vw, 20px);
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .card-value {
+    font-size: clamp(24px, 4.8vw, 44px);
+    font-weight: 500;
+    letter-spacing: -0.02em;
+  }
+  .card-sub {
+    font-size: clamp(13px, 2.3vw, 22px);
+    color: var(--muted);
+  }
+
+  .light-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--surface-active);
+    color: var(--text);
+    border-radius: 16px;
+    padding: clamp(10px, 1.5vh, 18px) clamp(16px, 3vw, 28px);
+    font-size: clamp(15px, 2.7vw, 26px);
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .btn:active { opacity: 0.72; }
+  .btn-light-on {
+    background: rgba(251, 191, 36, 0.22);
+    border-color: rgba(251, 191, 36, 0.55);
+    color: #fde68a;
+  }
+  .btn-stop {
+    background: rgba(251, 113, 133, 0.18);
+    border-color: rgba(251, 113, 133, 0.45);
+    color: #fecdd3;
+  }
+  .chips {
+    display: flex;
+    gap: 10px;
+    flex-wrap: nowrap;
+  }
+  .chip {
+    flex: 1;
+    text-align: center;
+    padding: clamp(8px, 1.2vh, 14px) 0;
+    border-radius: 12px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: clamp(14px, 2.4vw, 22px);
+    cursor: pointer;
+  }
+  .chip.active {
+    background: rgba(251,191,36,0.22);
+    border-color: rgba(251,191,36,0.55);
+    color: #fde68a;
+  }
+  #light-bar {
+    position: relative;
+    width: 100%;
+    height: 56px;
+    border-radius: 18px;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.12);
+    overflow: hidden;
+    touch-action: none;
+    cursor: pointer;
+  }
+  #light-fill {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 0%;
+    background: linear-gradient(90deg, rgba(251,191,36,0.45), rgba(251,191,36,0.88));
+    pointer-events: none;
+  }
+  #light-ticks {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    justify-content: space-evenly;
+    align-items: center;
+    pointer-events: none;
+  }
+  #light-ticks span {
+    width: 2px;
+    height: 16px;
+    border-radius: 2px;
+    background: rgba(255,255,255,0.22);
+  }
+  .actions-row {
+    display: flex;
+    gap: clamp(10px, 2vw, 18px);
+  }
+  .actions-row .btn { flex: 1; text-align: center; }
+
+  footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    font-size: clamp(11px, 1.9vw, 17px);
+    color: var(--dim);
+    letter-spacing: 0.04em;
+    border-top: 1px solid rgba(255,255,255,0.06);
+    padding-top: clamp(10px, 1.4vh, 16px);
+  }
+  .meta-group { display: flex; gap: 14px; align-items: center; }
+  .batt-warn { color: var(--coral); font-weight: 500; }
+  .batt-chg { color: var(--green); }
+
+  @media (orientation: landscape) {
+    .hero { flex-direction: row; gap: 36px; text-align: left; }
+    #transcript-box { margin-top: 0; }
+    .cards { grid-template-columns: 1.5fr 1fr 1fr; }
+    .card-wide { grid-column: auto; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="top-row">
+    <div class="pill"><span class="dot" id="dot-llm"></span><span id="lbl-llm">LFM3 Local</span></div>
+    <div class="pill"><span id="lbl-home">Room</span></div>
+    <div class="pill"><span class="dot" id="dot-mic"></span><span>"Hey Hermes" · 2× Clap</span></div>
+  </div>
+
+  <div class="hero">
+    <button id="orb-btn" aria-label="Tap to speak">
+      <svg id="orb" viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="halo" cx="50%" cy="50%" r="50%">
+            <stop id="h0" offset="0%" stop-color="#5b8cff" stop-opacity="0.46"/>
+            <stop id="h1" offset="50%" stop-color="#5b8cff" stop-opacity="0.14"/>
+            <stop offset="100%" stop-color="#05070b" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="core" cx="35%" cy="35%" r="65%">
+            <stop id="c0" offset="0%" stop-color="#9be7ff"/>
+            <stop id="c1" offset="52%" stop-color="#5b8cff"/>
+            <stop id="c2" offset="100%" stop-color="#221d63"/>
+          </radialGradient>
+        </defs>
+        <circle cx="110" cy="110" r="106" fill="url(#halo)"/>
+        <circle cx="110" cy="110" r="54" fill="url(#core)"/>
+      </svg>
+    </button>
+    <div id="clock">--:--</div>
+    <div id="date"></div>
+    <div id="status-line">Ready · Tap orb or say "Hey Hermes"</div>
+    <div id="transcript-box">
+      <div id="transcript">Listening locally for "Hey Hermes" or double-clap…</div>
+      <div id="reply"></div>
+    </div>
+  </div>
+
+  <div id="timer-banner">
+    <span id="timer-text">Timer 00:00</span>
+    <button class="btn btn-stop" id="timer-cancel">Cancel</button>
+  </div>
+
+  <div class="cards">
+    <div class="card card-wide">
+      <div class="card-label">
+        <span>Room Light</span>
+        <span id="light-state-txt">--</span>
+      </div>
+      <div class="light-row">
+        <button class="btn" id="light-toggle">Toggle Light</button>
+        <div class="card-value" id="light-pct">--%</div>
+      </div>
+      <div id="light-bar" role="slider" aria-label="Light brightness" aria-valuemin="1" aria-valuemax="100" aria-valuenow="50">
+        <div id="light-fill"></div>
+        <div id="light-ticks"><span></span><span></span><span></span><span></span></div>
+      </div>
+      <div class="chips">
+        <button class="chip" data-pct="10">10%</button>
+        <button class="chip" data-pct="25">25%</button>
+        <button class="chip" data-pct="50">50%</button>
+        <button class="chip" data-pct="100">100%</button>
+        <button class="chip" data-off="1">Off</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">Weather</div>
+      <div class="card-value" id="wx-temp">--°C</div>
+      <div class="card-sub" id="wx-state">--</div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">Next Alarm</div>
+      <div class="card-value" id="alarm-lbl" style="font-size:clamp(20px,3.8vw,36px)">No alarm</div>
+      <div class="card-sub" id="display-mode-txt">Display: Auto</div>
+    </div>
+
+    <div class="card card-wide">
+      <div class="actions-row">
+        <button class="btn" id="btn-listen">Speak</button>
+        <button class="btn btn-stop" id="btn-stop">Stop</button>
+        <button class="btn" id="btn-night">Auto Dim</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div class="meta-group">
+      <span id="foot-hermes">Hermes: local</span>
+      <span id="foot-mem">RAM: --</span>
+    </div>
+    <div class="meta-group">
+      <span id="foot-batt">Battery: --</span>
+    </div>
+  </footer>
+</div>
+
+<script>
+const ORB_PALETTES = {
+  idle:      ["#5b8cff", "#9be7ff", "#5b8cff", "#221d63", "#5b8cff"],
+  waking:    ["#fbbf24", "#fef08a", "#f59e0b", "#78350f", "#fbbf24"],
+  listening: ["#38e0ff", "#e0faff", "#06b6d4", "#083344", "#38e0ff"],
+  thinking:  ["#a78bfa", "#ede9fe", "#7c3aed", "#2e1065", "#a78bfa"],
+  speaking:  ["#34d399", "#d1fae5", "#10b981", "#064e3b", "#34d399"],
+  alarm:     ["#fb7185", "#ffe4e6", "#f43f5e", "#4c0519", "#fb7185"],
+  clap:      ["#fbbf24", "#fef9c3", "#f59e0b", "#451a03", "#fbbf24"],
+};
+
+let lastClapFlash = 0;
+let currentMode = "idle";
+let currentDisplayMode = "auto";
+let activeTimers = [];
+let sseDisconnected = false;
+let lastWakeSend = 0;
+
+// Slider state (deduplicated touch/pointer + single-flight serialized POST)
+let draggingLight = false;
+let dragSource = null;
+let lastTouchEndAt = 0;
+let sliderLockUntil = 0;
+let lightInFlight = false;
+let queuedLightPct = null;
+let lastLightSendAt = 0;
+let lightThrottleTimer = null;
+
+const WEATHER_LABELS = {
+  "partlycloudy": "partly cloudy",
+  "clear-night": "clear",
+  "lightning-rainy": "stormy",
+  "pouring": "heavy rain",
+  "windy-variant": "windy",
+};
+
+function humanizeWeather(state) {
+  if (!state) return "--";
+  const k = String(state).toLowerCase();
+  return WEATHER_LABELS[k] || k.replace(/-/g, " ");
+}
+
+function setLightBar(pct) {
+  const clamped = Math.max(0, Math.min(100, pct));
+  document.getElementById("light-fill").style.width = `${clamped}%`;
+  document.getElementById("light-bar").setAttribute("aria-valuenow", String(clamped));
+}
+
+function updateActiveChip(isOn, pct) {
+  document.querySelectorAll(".chip").forEach((el) => {
+    if (el.dataset.off) {
+      el.classList.toggle("active", !isOn);
+    } else {
+      const target = parseInt(el.dataset.pct, 10);
+      el.classList.toggle("active", isOn && Math.abs(pct - target) <= 2);
+    }
+  });
+}
+
+function setOrb(name) {
+  const p = ORB_PALETTES[name] || ORB_PALETTES.idle;
+  document.getElementById("h0").setAttribute("stop-color", p[0]);
+  document.getElementById("h1").setAttribute("stop-color", p[0]);
+  document.getElementById("c0").setAttribute("stop-color", p[1]);
+  document.getElementById("c1").setAttribute("stop-color", p[2]);
+  document.getElementById("c2").setAttribute("stop-color", p[3]);
+  document.getElementById("status-line").style.color = p[4];
+}
+
+function fmtTime(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
+  return `${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
+}
+
+function tickClock() {
+  const now = new Date();
+  document.getElementById("clock").textContent =
+    now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
+  document.getElementById("date").textContent =
+    now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+
+  const banner = document.getElementById("timer-banner");
+  if (activeTimers.length > 0) {
+    const t = activeTimers[0];
+    const rem = Math.max(0, t.end_ts - Date.now() / 1000);
+    document.getElementById("timer-text").textContent = `${t.label} · ${fmtTime(rem)}`;
+    banner.classList.add("visible");
+  } else {
+    banner.classList.remove("visible");
+  }
+}
+
+// Gentle anti-burn-in shift every 2 minutes
+let driftIdx = 0;
+const DRIFTS = [[0,0],[3,2],[-3,2],[2,-3],[-2,-2]];
+setInterval(() => {
+  driftIdx = (driftIdx + 1) % DRIFTS.length;
+  const [x, y] = DRIFTS[driftIdx];
+  document.getElementById("stage").style.transform = `translate(${x}px, ${y}px)`;
+}, 120000);
+
+function applyState(st) {
+  if (!st) return;
+  sseDisconnected = false;
+  currentMode = st.mode || "idle";
+  setOrb(currentMode);
+
+  if (st.clap_flash && st.clap_flash !== lastClapFlash) {
+    const isInit = lastClapFlash === 0;
+    lastClapFlash = st.clap_flash;
+    if (!isInit) {
+      setOrb("clap");
+      setTimeout(() => setOrb(currentMode), 1100);
+    }
+  }
+
+  document.getElementById("status-line").textContent = st.status_text || "";
+  document.getElementById("transcript").textContent = st.transcript ? `“${st.transcript}”` : (st.last_event || 'Listening locally for "Hey Hermes" or double-clap…');
+  document.getElementById("reply").textContent = st.reply || "";
+
+  const l = st.light || {};
+  const isOn = l.state === "on";
+  const toggleBtn = document.getElementById("light-toggle");
+  toggleBtn.textContent = isOn ? "Turn Off" : "Turn On";
+  toggleBtn.classList.toggle("btn-light-on", isOn);
+  document.getElementById("light-state-txt").textContent = l.state ? l.state.toUpperCase() : "--";
+
+  const sliderLocked = draggingLight || Date.now() < sliderLockUntil;
+  if (!sliderLocked) {
+    const pct = isOn ? (l.brightness_pct ?? 100) : 0;
+    document.getElementById("light-pct").textContent = isOn ? `${pct}%` : "Off";
+    setLightBar(pct);
+    updateActiveChip(isOn, pct);
+  }
+
+  const wx = st.weather || {};
+  document.getElementById("wx-temp").textContent = wx.temp != null ? `${wx.temp}${wx.unit || "°C"}` : "--°C";
+  document.getElementById("wx-state").textContent = humanizeWeather(wx.state);
+
+  const al = st.alarm || {};
+  document.getElementById("alarm-lbl").textContent = al.label || "No alarm";
+
+  const hm = st.home || {};
+  document.getElementById("lbl-home").textContent = hm.present === true ? "Home" : (hm.present === false ? "Away" : "Room");
+
+  currentDisplayMode = (st.display && st.display.mode) || "auto";
+  const modeNames = { auto: "Auto", dim: "Dim", bright: "Bright" };
+  document.getElementById("display-mode-txt").textContent = `Display: ${modeNames[currentDisplayMode] || "Auto"}`;
+  document.getElementById("btn-night").textContent = `${modeNames[currentDisplayMode] || "Auto"} Dim`;
+
+  activeTimers = st.timers || [];
+
+  const sys = st.sys || {};
+  const llmDot = document.getElementById("dot-llm");
+  llmDot.className = "dot" + (sys.llm_ok ? "" : " off");
+  document.getElementById("lbl-llm").textContent = sys.llm_ok ? "LFM3 Ready" : "LFM3 Down";
+  document.getElementById("foot-hermes").textContent =
+    `Hermes: ${sys.hermes_configured ? "local" : "off"} · HA: ${sys.ha_configured ? "ok" : "off"}`;
+  document.getElementById("foot-mem").textContent =
+    sys.mem_avail_mb != null ? `Free RAM: ${sys.mem_avail_mb} MB` : "";
+
+  const bp = sys.batt_pct != null ? `${sys.batt_pct}%` : "--";
+  const bv = sys.batt_v != null ? `${sys.batt_v.toFixed(2)}V` : "";
+  const bt = sys.batt_temp_c != null ? `${sys.batt_temp_c}°C` : "";
+  const bState = sys.batt_state || "";
+  const battEl = document.getElementById("foot-batt");
+  battEl.className = "";
+  if (bState === "charging") {
+    battEl.classList.add("batt-chg");
+    battEl.textContent = `⚡ ${[bp, bv, bt].filter(Boolean).join(" · ")}`;
+  } else if (bState === "capped") {
+    battEl.textContent = `⚡ ${[bp, bv + " (capped)", bt].filter(Boolean).join(" · ")}`;
+  } else if (bState === "discharging") {
+    battEl.classList.add("batt-warn");
+    battEl.textContent = `Battery: ${[bp, bv, "Discharging"].filter(Boolean).join(" · ")}`;
+  } else {
+    battEl.textContent = `Battery: ${[bp, bv, bt].filter(Boolean).join(" · ")}`;
+  }
+  tickClock();
+}
+
+async function post(url, body = {}) {
+  try {
+    return await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    return null;
+  }
+}
+
+document.getElementById("orb-btn").addEventListener("click", () => post("/api/listen"));
+document.getElementById("btn-listen").addEventListener("click", () => post("/api/listen"));
+document.getElementById("btn-stop").addEventListener("click", () => post("/api/stop"));
+document.getElementById("timer-cancel").addEventListener("click", () => post("/api/timer/cancel"));
+document.getElementById("light-toggle").addEventListener("click", () => {
+  sliderLockUntil = 0;
+  post("/api/light", { action: "toggle" });
+});
+document.getElementById("btn-night").addEventListener("click", () => {
+  const next = currentDisplayMode === "auto" ? "dim" : (currentDisplayMode === "dim" ? "bright" : "auto");
+  post("/api/display", { mode: next });
+});
+document.querySelectorAll(".chip").forEach((el) => {
+  el.addEventListener("click", () => {
+    sliderLockUntil = Date.now() + 1200;
+    if (el.dataset.off) {
+      setLightBar(0);
+      document.getElementById("light-pct").textContent = "Off";
+      updateActiveChip(false, 0);
+      post("/api/light", { action: "off" });
+    } else {
+      const pct = parseInt(el.dataset.pct, 10);
+      setLightBar(pct);
+      document.getElementById("light-pct").textContent = `${pct}%`;
+      updateActiveChip(true, pct);
+      post("/api/light", { action: "on", brightness_pct: pct });
+    }
+  });
+});
+
+// ---- Rock-solid single-flight brightness slider ----
+const lightBar = document.getElementById("light-bar");
+
+function pctFromClientX(clientX) {
+  const rect = lightBar.getBoundingClientRect();
+  if (!rect.width) return 1;
+  const raw = (clientX - rect.left) / rect.width;
+  return Math.max(1, Math.min(100, Math.round(raw * 100)));
+}
+
+async function flushLightQueue() {
+  if (lightInFlight || queuedLightPct == null) return;
+  const pct = queuedLightPct;
+  queuedLightPct = null;
+  lightInFlight = true;
+  lastLightSendAt = Date.now();
+  try {
+    await post("/api/light", { action: "on", brightness_pct: pct });
+  } finally {
+    lightInFlight = false;
+    sliderLockUntil = Date.now() + 2000;
+    if (queuedLightPct != null) {
+      flushLightQueue();
+    }
+  }
+}
+
+function queueLightPct(pct, force = false) {
+  queuedLightPct = pct;
+  const elapsed = Date.now() - lastLightSendAt;
+  if (force || (!lightInFlight && elapsed >= 220)) {
+    if (lightThrottleTimer) {
+      clearTimeout(lightThrottleTimer);
+      lightThrottleTimer = null;
+    }
+    flushLightQueue();
+    return;
+  }
+  if (!lightThrottleTimer) {
+    const wait = Math.max(40, 220 - elapsed);
+    lightThrottleTimer = setTimeout(() => {
+      lightThrottleTimer = null;
+      flushLightQueue();
+    }, wait);
+  }
+}
+
+function startLightDrag(source, clientX) {
+  if (source === "pointer" && (Date.now() - lastTouchEndAt) < 400) return;
+  if (dragSource && dragSource !== source) return;
+  dragSource = source;
+  draggingLight = true;
+  sliderLockUntil = Date.now() + 2000;
+  const pct = pctFromClientX(clientX);
+  setLightBar(pct);
+  document.getElementById("light-pct").textContent = `${pct}%`;
+  updateActiveChip(true, pct);
+  queueLightPct(pct, true);
+}
+
+function moveLightDrag(source, clientX) {
+  if (!draggingLight || dragSource !== source) return;
+  sliderLockUntil = Date.now() + 2000;
+  const pct = pctFromClientX(clientX);
+  setLightBar(pct);
+  document.getElementById("light-pct").textContent = `${pct}%`;
+  updateActiveChip(true, pct);
+  queueLightPct(pct, false);
+}
+
+function endLightDrag(source, clientX) {
+  if (!draggingLight || dragSource !== source) return;
+  draggingLight = false;
+  dragSource = null;
+  if (source === "touch") lastTouchEndAt = Date.now();
+  sliderLockUntil = Date.now() + 2000;
+  if (clientX != null) {
+    const pct = pctFromClientX(clientX);
+    setLightBar(pct);
+    document.getElementById("light-pct").textContent = `${pct}%`;
+    updateActiveChip(true, pct);
+    queueLightPct(pct, true);
+  } else if (queuedLightPct != null) {
+    flushLightQueue();
+  }
+}
+
+lightBar.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "touch") return; // Touch handler owns touch events on WPE
+  e.preventDefault();
+  try { lightBar.setPointerCapture(e.pointerId); } catch (_) {}
+  startLightDrag("pointer", e.clientX);
+});
+lightBar.addEventListener("pointermove", (e) => {
+  if (e.pointerType === "touch" || !draggingLight) return;
+  e.preventDefault();
+  moveLightDrag("pointer", e.clientX);
+});
+lightBar.addEventListener("pointerup", (e) => {
+  if (e.pointerType === "touch") return;
+  endLightDrag("pointer", e.clientX);
+});
+lightBar.addEventListener("pointercancel", (e) => {
+  if (e.pointerType === "touch") return;
+  endLightDrag("pointer", null);
+});
+
+lightBar.addEventListener("touchstart", (e) => {
+  if (!e.touches || !e.touches.length) return;
+  e.preventDefault();
+  startLightDrag("touch", e.touches[0].clientX);
+}, { passive: false });
+lightBar.addEventListener("touchmove", (e) => {
+  if (!draggingLight || !e.touches || !e.touches.length) return;
+  e.preventDefault();
+  moveLightDrag("touch", e.touches[0].clientX);
+}, { passive: false });
+lightBar.addEventListener("touchend", (e) => {
+  const x = (e.changedTouches && e.changedTouches.length) ? e.changedTouches[0].clientX : null;
+  endLightDrag("touch", x);
+});
+lightBar.addEventListener("touchcancel", () => endLightDrag("touch", null));
+
+// Any tap wakes dimmed night screen (rate-limited to once every 5s)
+document.addEventListener("pointerdown", () => {
+  const now = Date.now();
+  if (now - lastWakeSend >= 5000) {
+    lastWakeSend = now;
+    post("/api/display", { wake: true });
+  }
+}, { passive: true });
+
+tickClock();
+setInterval(tickClock, 1000);
+
+function connectSSE() {
+  const es = new EventSource("/api/events");
+  es.onmessage = (ev) => {
+    try { applyState(JSON.parse(ev.data)); } catch (e) {}
+  };
+  es.onerror = () => {
+    if (!sseDisconnected) {
+      sseDisconnected = true;
+      document.getElementById("status-line").textContent = "Reconnecting…";
+    }
+    es.close();
+    setTimeout(connectSSE, 3000);
+  };
+}
+connectSSE();
+</script>
+</body>
+</html>

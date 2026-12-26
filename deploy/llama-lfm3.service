@@ -1,0 +1,30 @@
+[Unit]
+Description=llama.cpp server (LFM3-Omni-2B, CPU pinned 2-7)
+After=network-online.target
+
+[Service]
+User=user
+Group=user
+TimeoutStartSec=120
+ExecStart=/usr/bin/llama-server \
+  --host 0.0.0.0 --port 8080 \
+  --model /home/user/llm/models/LFM3-Omni-2B-Q4_0.gguf \
+  --mmproj /home/user/llm/models/mmproj-LFM3-Omni-2B-Q8_0.gguf \
+  --alias lfm3-omni-2b \
+  --ctx-size 65536 \
+  --parallel 4 \
+  --kv-unified \
+  --threads 6 --threads-batch 6 \
+  --cpu-mask 0xfc --cpu-strict 1 \
+  --cpu-mask-batch 0xfc --cpu-strict-batch 1 \
+  --poll 0 --poll-batch 0 \
+  --n-gpu-layers 0 \
+  --flash-attn on \
+  --jinja \
+  --slot-save-path /home/user/llm/slot-cache
+ExecStartPost=/usr/local/bin/poco-llm-restore-cache
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
