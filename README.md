@@ -8,7 +8,7 @@ It turns a repurposed phone into a fast, touch-friendly nightstand/desk display 
 - **Natural local neural TTS** (`Chotu-TTS-v0.3` `af_heart`, ~8× faster than real-time at ~104 MB RSS, isolated in a worker subprocess to avoid ONNX schema collisions)
 - **3-tier assistant router** with fast local intents, a 2-turn `LFM3-Omni-2B` tool-calling loop, and optional escalation to a local Hermes Agent profile
 - **Rich tool suite**: web search (Brave Search API or SearXNG optional; zero-CAPTCHA DuckDuckGo Instant Answer + Google News RSS + Wikipedia default), multi-day weather forecasts (Home Assistant daily forecast + Open-Meteo for any city), Wikipedia lookup, safe math & unit conversions (`sympy` / `pint`, lazy-loaded), live room status, light control, timers, and display brightness modes
-- **Lightweight DRM kiosk UI** (`cog -P drm`, zero continuous CSS animations, SSE live updates, anti-burn-in pixel drift, single-flight non-jumping touch brightness bar, automatic night dimming, and charging/battery-cap status)
+- **Lightweight DRM kiosk UI** (`cog -P drm`, matte industrial desk-display layout, inline SVG weather icon pack, interactive alarm drawer synced with 100% wake light, zero continuous CSS animations, SSE live updates, anti-burn-in pixel drift, single-flight non-jumping touch brightness bar, automatic night dimming, and charging/battery-cap status)
 
 ## Architecture
 
@@ -64,6 +64,9 @@ flowchart LR
 | `POST` | `/api/stop` | Stop active speech or listening |
 | `POST` | `/api/display` | `{"wake": true}` and/or `{"mode": "auto"\|"dim"\|"bright"}` |
 | `POST` | `/api/timer/cancel` | Cancel active timers |
+| `POST` | `/api/alarm` | Configure persistent alarm & full-blast wake light (`enabled`, `hour`, `minute`, `full_blast_light`, `sync_ha_alarm_light`, `repeat_daily`) |
+| `POST` | `/api/alarm/dismiss` | Stop ringing alarm |
+| `POST` | `/api/alarm/snooze` | Snooze ringing alarm (`{"minutes": 9}`) |
 | `POST` | `/api/chat` | `{"text": "...", "speak": false}` |
 | `POST` | `/api/clap-test` | Trigger the double-clap light toggle path |
 

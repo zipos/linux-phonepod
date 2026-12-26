@@ -100,6 +100,17 @@ SOUNDS_DIR = Path(os.environ.get("POCO_SOUNDS_DIR", "/usr/share/vibeos-dictate/s
 TTS_WORKER = Path(os.environ.get("POCO_TTS_WORKER", str(Path(__file__).resolve().parent / "tts_worker.py")))
 
 BACKLIGHT_DIR = Path(os.environ.get("POCO_BACKLIGHT_DIR", "/sys/class/backlight/backlight"))
+ALARM_FILE = Path(os.environ.get("POCO_ALARM_FILE", str(Path.home() / ".config/poco-hub/alarms.json")))
+ALARM_SOUND = Path(os.environ.get("POCO_ALARM_SOUND", "/usr/share/sounds/vibeos/alarms/Oxygen.ogg"))
+DEFAULT_ALARM: dict[str, Any] = {
+    "enabled": False,
+    "hour": 7,
+    "minute": 0,
+    "label": "Alarm",
+    "full_blast_light": True,
+    "sync_ha_alarm_light": True,
+    "repeat_daily": False,
+}
 NIGHT_START_HOUR = int(os.environ.get("POCO_NIGHT_START_HOUR", "23"))
 NIGHT_END_MIN = int(os.environ.get("POCO_NIGHT_END_MIN", str(7 * 60 + 30)))  # 07:30
 BRIGHT_NIGHT = int(os.environ.get("POCO_BRIGHT_NIGHT", "280"))
@@ -407,7 +418,15 @@ class PocoHub:
                 "reachable": False,
             },
             "weather": {"state": "unknown", "temp": None, "unit": "°C"},
-            "alarm": {"state": "unavailable", "label": "No alarm"},
+            "alarm": {
+                "state": "unavailable",
+                "label": "No alarm",
+                "source": "none",
+                "ringing": False,
+                "snooze_until": None,
+                "local": dict(DEFAULT_ALARM),
+                "ha": {"state": "unavailable", "label": "No alarm"},
+            },
             "home": {"present": None},
             "display": {"mode": "auto", "brightness": BRIGHT_DAY, "max_brightness": 4095},
             "timers": [],  # [{id, label, end_ts, remaining_s}]
@@ -452,11 +471,22 @@ class PocoHub:
         # Auto-reset transient status lines (e.g. double-clap notice)
         self._status_epoch = 0
 
+        # Alarm state & full-blast wake-light sync
+        self._alarm_ringing = False
+        self._alarm_snooze_until: float | None = None
+        self._alarm_last_fired_key = ""
+        self._ha_alarm_last_fired = ""
+        self._alarm_ring_stop = threading.Event()
+        self._alarm_ring_thread: threading.Thread | None = None
+        self._alarm_local: dict[str, Any] = self._load_local_alarm()
+        self._alarm_ha: dict[str, str] = {"state": "unavailable", "label": "No alarm"}
+
         self.tts: TTSClient | None = None
         self.stt: MoonshineSTT | None = None
         self.clap = DoubleClapDetector()
 
         self._init_backlight()
+        self._recompute_alarm_state(broadcast=False)
 
     # ---- SSE pub/sub ----
     def subscribe(self) -> queue.Queue[str]:
@@ -579,10 +609,193 @@ class PocoHub:
                 target = BRIGHT_DAY
         self._apply_backlight(target)
 
+    # ---- Persistent Alarm & Full-Blast Light Sync ----
+    def _load_local_alarm(self) -> dict[str, Any]:
+        cfg = dict(DEFAULT_ALARM)
+        try:
+            raw = json.loads(ALARM_FILE.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                cfg["enabled"] = bool(raw.get("enabled", cfg["enabled"]))
+                cfg["hour"] = max(0, min(23, int(raw.get("hour", cfg["hour"]))))
+                cfg["minute"] = max(0, min(59, int(raw.get("minute", cfg["minute"]))))
+                cfg["label"] = (str(raw.get("label") or "Alarm").strip()[:40]) or "Alarm"
+                cfg["full_blast_light"] = bool(raw.get("full_blast_light", cfg["full_blast_light"]))
+                cfg["sync_ha_alarm_light"] = bool(raw.get("sync_ha_alarm_light", cfg["sync_ha_alarm_light"]))
+                cfg["repeat_daily"] = bool(raw.get("repeat_daily", cfg["repeat_daily"]))
+        except Exception:
+            pass
+        return cfg
+
+    def _save_local_alarm(self) -> None:
+        try:
+            ALARM_FILE.parent.mkdir(parents=True, exist_ok=True)
+            tmp = ALARM_FILE.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self._alarm_local, indent=2) + "\n", encoding="utf-8")
+            os.replace(tmp, ALARM_FILE)
+        except OSError as exc:
+            log.warning("Failed to save alarm config to %s: %s", ALARM_FILE, exc)
+
+    def _next_local_alarm_dt(self, now_dt: datetime.datetime | None = None) -> datetime.datetime | None:
+        if not self._alarm_local.get("enabled"):
+            return None
+        now_dt = now_dt or datetime.datetime.now().astimezone()
+        cand = now_dt.replace(
+            hour=int(self._alarm_local["hour"]),
+            minute=int(self._alarm_local["minute"]),
+            second=0,
+            microsecond=0,
+        )
+        if cand <= now_dt:
+            cand += datetime.timedelta(days=1)
+        return cand
+
+    def _parse_ha_alarm_dt(self) -> datetime.datetime | None:
+        raw_st = self._alarm_ha.get("state", "unavailable")
+        if raw_st in ("unavailable", "unknown", ""):
+            return None
+        try:
+            return datetime.datetime.fromisoformat(raw_st.replace("Z", "+00:00")).astimezone()
+        except Exception:
+            return None
+
+    def _recompute_alarm_state(self, broadcast: bool = True) -> bool:
+        now_dt = datetime.datetime.now().astimezone()
+        candidates: list[tuple[datetime.datetime, str, str, str]] = []
+
+        if self._alarm_snooze_until is not None and self._alarm_snooze_until > time.time():
+            sn_dt = datetime.datetime.fromtimestamp(self._alarm_snooze_until).astimezone()
+            candidates.append((sn_dt, f"Snooze {sn_dt.strftime('%H:%M')}", "local", sn_dt.isoformat()))
+
+        local_dt = self._next_local_alarm_dt(now_dt)
+        if local_dt is not None:
+            hhmm = local_dt.strftime("%H:%M")
+            lbl = hhmm if local_dt.date() == now_dt.date() else f"Tmrw {hhmm}" if (local_dt.date() - now_dt.date()).days == 1 else local_dt.strftime("%a %H:%M")
+            candidates.append((local_dt, lbl, "local", local_dt.isoformat()))
+
+        ha_dt = self._parse_ha_alarm_dt()
+        if ha_dt is not None and ha_dt > now_dt - datetime.timedelta(minutes=2):
+            lbl = ha_dt.strftime("%H:%M") if ha_dt.date() == now_dt.date() else ha_dt.strftime("%a %H:%M")
+            candidates.append((ha_dt, lbl, "ha", self._alarm_ha["state"]))
+
+        if candidates:
+            candidates.sort(key=lambda item: item[0])
+            _, next_lbl, source, next_state = candidates[0]
+        else:
+            next_lbl, source, next_state = "No alarm", "none", "unavailable"
+
+        new_alarm = {
+            "state": next_state,
+            "label": next_lbl,
+            "source": source,
+            "ringing": self._alarm_ringing,
+            "snooze_until": self._alarm_snooze_until,
+            "local": dict(self._alarm_local),
+            "ha": dict(self._alarm_ha),
+        }
+        changed = new_alarm != self.state["alarm"]
+        if changed:
+            with self.lock:
+                self.state["alarm"] = new_alarm
+            if broadcast:
+                self.broadcast()
+        return changed
+
+    def set_local_alarm(self, updates: dict[str, Any]) -> dict[str, Any]:
+        with self.lock:
+            if "enabled" in updates:
+                self._alarm_local["enabled"] = bool(updates["enabled"])
+            if "hour" in updates:
+                self._alarm_local["hour"] = max(0, min(23, int(updates["hour"])))
+            if "minute" in updates:
+                self._alarm_local["minute"] = max(0, min(59, int(updates["minute"])))
+            if "label" in updates:
+                self._alarm_local["label"] = (str(updates["label"] or "Alarm").strip()[:40]) or "Alarm"
+            if "full_blast_light" in updates:
+                self._alarm_local["full_blast_light"] = bool(updates["full_blast_light"])
+            if "sync_ha_alarm_light" in updates:
+                self._alarm_local["sync_ha_alarm_light"] = bool(updates["sync_ha_alarm_light"])
+            if "repeat_daily" in updates:
+                self._alarm_local["repeat_daily"] = bool(updates["repeat_daily"])
+            if "hour" in updates or "minute" in updates:
+                self._alarm_last_fired_key = ""
+                self._alarm_snooze_until = None
+            self._save_local_alarm()
+        self._recompute_alarm_state(broadcast=True)
+        return self.snapshot()["alarm"]
+
+    def _alarm_ring_loop(self, sound_path: str) -> None:
+        deadline = time.monotonic() + 300.0
+        while not self._alarm_ring_stop.is_set() and not self.stop_event.is_set() and time.monotonic() < deadline:
+            if os.path.exists(sound_path):
+                self._play_file(sound_path, mute_tail=0.15)
+            else:
+                break
+            if self._alarm_ring_stop.wait(2.0):
+                break
+
+    def trigger_alarm(
+        self,
+        reason: str = "Alarm",
+        full_blast_light: bool = True,
+        loop_sound: bool = True,
+    ) -> None:
+        log.info("ALARM triggered: %s (full_blast_light=%s, loop_sound=%s)", reason, full_blast_light, loop_sound)
+        self._alarm_ringing = True
+        self._alarm_ring_stop.clear()
+        self._alarm_snooze_until = None
+        if full_blast_light:
+            threading.Thread(target=self.control_light, args=("on", 100), daemon=True).start()
+        self.wake_display(300.0)
+        self._apply_backlight(BRIGHT_HIGH)
+        status = f"{reason} · Lights 100%" if full_blast_light else reason
+        self._recompute_alarm_state(broadcast=False)
+        self.set_ui(
+            mode="alarm",
+            status_text=status,
+            reply=f"{reason} — tap Dismiss or Snooze",
+            last_event=status,
+        )
+        if loop_sound:
+            sound_path = str(ALARM_SOUND if ALARM_SOUND.exists() else (SOUNDS_DIR / "agent-done.wav"))
+            t = threading.Thread(target=self._alarm_ring_loop, args=(sound_path,), name="alarm-ring", daemon=True)
+            self._alarm_ring_thread = t
+            t.start()
+
+    def dismiss_alarm(self) -> None:
+        self._alarm_ring_stop.set()
+        with self._play_lock:
+            if self._play_proc and self._play_proc.poll() is None:
+                self._play_proc.terminate()
+                self._play_proc = None
+        was_ringing = self._alarm_ringing
+        self._alarm_ringing = False
+        self._alarm_snooze_until = None
+        if was_ringing and self._alarm_local.get("enabled") and not self._alarm_local.get("repeat_daily"):
+            with self.lock:
+                self._alarm_local["enabled"] = False
+                self._save_local_alarm()
+        self._recompute_alarm_state(broadcast=False)
+        self.set_ui(mode="idle", status_text=READY_STATUS, last_event="Alarm dismissed" if was_ringing else self.state["last_event"])
+
+    def snooze_alarm(self, minutes: int = 9) -> None:
+        minutes = max(1, min(60, int(minutes)))
+        self._alarm_ring_stop.set()
+        with self._play_lock:
+            if self._play_proc and self._play_proc.poll() is None:
+                self._play_proc.terminate()
+                self._play_proc = None
+        self._alarm_ringing = False
+        self._alarm_snooze_until = time.time() + minutes * 60
+        self._recompute_alarm_state(broadcast=False)
+        self.set_ui(mode="idle", status_text=f"Snoozed {minutes} min", last_event=f"Alarm snoozed {minutes}m")
+
     # ---- Audio playback (with mic echo mute) ----
     def stop_speaking(self) -> None:
         self._cancel_req.set()
         self._cancel_listen_req.set()
+        if self._alarm_ringing:
+            self.dismiss_alarm()
+            return
         with self._play_lock:
             if self._play_proc and self._play_proc.poll() is None:
                 self._play_proc.terminate()
@@ -830,10 +1043,12 @@ class PocoHub:
                         label = dt.strftime("%a %H:%M")
                     except Exception:
                         label = raw_st[:16]
-                new_al = {"state": raw_st, "label": label}
-                if new_al != self.state["alarm"]:
+                new_ha = {"state": raw_st, "label": label}
+                if new_ha != self._alarm_ha:
                     with self.lock:
-                        self.state["alarm"] = new_al
+                        self._alarm_ha = new_ha
+                    changed = True
+                if self._recompute_alarm_state(broadcast=False):
                     changed = True
 
         if HA_HOME_ENTITY:
@@ -1049,6 +1264,34 @@ class PocoHub:
             if wx.get("temp") is not None:
                 return f"It's {wx['temp']} degrees and {cond}."
             return f"Weather is {cond}."
+
+        # Alarm voice intents
+        if self._alarm_ringing and re.search(r"\b(snooze)\b", s):
+            self.snooze_alarm(9)
+            return "Snoozed for 9 minutes."
+        if self._alarm_ringing and re.search(r"\b(dismiss|stop\s+alarm|turn\s+off\s+alarm|wake\s+up)\b", s):
+            self.dismiss_alarm()
+            return "Alarm dismissed."
+        if re.search(r"\b(?:cancel|turn\s+off|delete|disable|clear)\s+(?:my\s+|the\s+)?alarm\b", s):
+            self.dismiss_alarm()
+            self.set_local_alarm({"enabled": False})
+            return "Alarm turned off."
+        am = re.search(
+            r"\b(?:set\s+(?:an?\s+)?alarm\s+(?:for|at)|wake\s+me\s+(?:up\s+)?at)\s+"
+            r"(\d{1,2})(?:[:\s](\d{2}))?\s*(am|pm|a\s*m|p\s*m)?\b",
+            s,
+        )
+        if am:
+            hr = int(am.group(1))
+            mn = int(am.group(2) or "0")
+            mer = (am.group(3) or "").replace(" ", "")
+            if mer == "pm" and hr < 12:
+                hr += 12
+            elif mer == "am" and hr == 12:
+                hr = 0
+            if 0 <= hr <= 23 and 0 <= mn <= 59:
+                self.set_local_alarm({"enabled": True, "hour": hr, "minute": mn, "full_blast_light": True})
+                return f"Alarm set for {hr:02d}:{mn:02d} with lights at 100 percent."
 
         # Next alarm
         if re.search(r"\b(next\s+alarm|when\s+is\s+my\s+alarm)\b", s):
@@ -1348,6 +1591,10 @@ class PocoHub:
         return reply
 
     def on_double_clap(self) -> None:
+        if self._alarm_ringing:
+            log.info("DOUBLE CLAP detected while alarm ringing -> dismissing alarm")
+            self.dismiss_alarm()
+            return
         log.info("DOUBLE CLAP detected -> toggling %s", HA_LIGHT_ENTITY)
         self.wake_display(30.0)
         with self.lock:
@@ -1395,6 +1642,45 @@ class PocoHub:
                 self.refresh_ha_state()
                 self.refresh_sys_state()
                 self.update_backlight()
+
+            # Check snooze alarm
+            if self._alarm_snooze_until is not None and now >= self._alarm_snooze_until:
+                self._alarm_snooze_until = None
+                self.trigger_alarm(
+                    self._alarm_local.get("label") or "Alarm",
+                    full_blast_light=bool(self._alarm_local.get("full_blast_light", True)),
+                    loop_sound=True,
+                )
+
+            # Check local persistent alarm
+            now_dt = datetime.datetime.now().astimezone()
+            if self._alarm_local.get("enabled") and not self._alarm_ringing:
+                fire_key = now_dt.strftime("%Y-%m-%d %H:%M")
+                if (
+                    now_dt.hour == int(self._alarm_local["hour"])
+                    and now_dt.minute == int(self._alarm_local["minute"])
+                    and fire_key != self._alarm_last_fired_key
+                ):
+                    self._alarm_last_fired_key = fire_key
+                    self.trigger_alarm(
+                        self._alarm_local.get("label") or "Alarm",
+                        full_blast_light=bool(self._alarm_local.get("full_blast_light", True)),
+                        loop_sound=True,
+                    )
+
+            # Sync Home Assistant phone alarm -> lights 100% full blast
+            if self._alarm_local.get("sync_ha_alarm_light"):
+                ha_dt = self._parse_ha_alarm_dt()
+                raw_st = self._alarm_ha.get("state", "")
+                if ha_dt is not None and raw_st and raw_st != self._ha_alarm_last_fired:
+                    delta = now - ha_dt.timestamp()
+                    if 0.0 <= delta <= 60.0:
+                        self._ha_alarm_last_fired = raw_st
+                        log.info("HA phone alarm reached -> lights 100%% full blast")
+                        threading.Thread(target=self.control_light, args=("on", 100), daemon=True).start()
+                        self.wake_display(300.0)
+                        self._apply_backlight(BRIGHT_HIGH)
+
             tick += 1
             self.stop_event.wait(1.0)
 
@@ -1820,6 +2106,26 @@ def make_handler(hub: PocoHub):
             if path == "/api/timer/cancel":
                 msg = hub.cancel_timers()
                 self._send_json(200, {"ok": True, "message": msg})
+                return
+            if path == "/api/alarm":
+                alarm = hub.set_local_alarm(body)
+                self._send_json(200, {"ok": True, "alarm": alarm})
+                return
+            if path == "/api/alarm/dismiss":
+                hub.dismiss_alarm()
+                self._send_json(200, {"ok": True, "alarm": hub.snapshot()["alarm"]})
+                return
+            if path == "/api/alarm/snooze":
+                hub.snooze_alarm(int(body.get("minutes", 9)))
+                self._send_json(200, {"ok": True, "alarm": hub.snapshot()["alarm"]})
+                return
+            if path == "/api/alarm/test":
+                hub.trigger_alarm(
+                    str(body.get("label") or "Alarm Test"),
+                    full_blast_light=bool(body.get("full_blast_light", True)),
+                    loop_sound=bool(body.get("sound", False)),
+                )
+                self._send_json(200, {"ok": True, "alarm": hub.snapshot()["alarm"]})
                 return
             if path == "/api/chat":
                 text = str(body.get("text", "")).strip()

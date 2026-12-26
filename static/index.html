@@ -3,407 +3,925 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Hermes Room Display</title>
+<title>PhonePod</title>
 <style>
   :root {
-    --bg: #05070b;
-    --surface: rgba(255,255,255,0.045);
-    --surface-active: rgba(255,255,255,0.09);
-    --border: rgba(255,255,255,0.085);
-    --text: #f3f5f8;
-    --muted: rgba(243,245,248,0.58);
-    --dim: rgba(243,245,248,0.36);
-    --accent: #5b8cff;
-    --cyan: #38e0ff;
-    --violet: #a78bfa;
-    --green: #34d399;
-    --gold: #fbbf24;
-    --coral: #fb7185;
+    --bg: #000000;
+    --panel: #0c0d10;
+    --panel-alt: #13151a;
+    --border: #1e2128;
+    --border-strong: #2d313b;
+    --ink: #f5f4f0;
+    --ink-2: #8c9099;
+    --ink-3: #525660;
+    --amber: #f2a93b;
+    --amber-dim: rgba(242, 169, 59, 0.14);
+    --amber-line: rgba(242, 169, 59, 0.45);
+    --green: #4ade80;
+    --red: #f25f5c;
+    --red-dim: rgba(242, 95, 92, 0.14);
+    --sans: "Google Sans Flex", "Adwaita Sans", system-ui, -apple-system, sans-serif;
+    --mono: "Noto Sans Mono", "DejaVu Sans Mono", monospace;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html, body {
     width: 100%; height: 100%;
     background: var(--bg);
-    color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    font-family: var(--sans);
     overflow: hidden;
     user-select: none;
   }
   #stage {
     width: 100%; height: 100%;
-    padding: clamp(24px, 4vh, 52px) clamp(22px, 5vw, 48px) clamp(18px, 3vh, 36px);
+    padding: clamp(22px, 3vh, 42px) clamp(20px, 4.5vw, 44px) clamp(18px, 2.6vh, 34px);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: clamp(14px, 2.2vh, 26px);
+    gap: clamp(14px, 2vh, 24px);
     transform: translate(0px, 0px);
   }
-  .top-row {
+
+  /* ---- Top Micro-Telemetry Hairline Bar ---- */
+  .telemetry {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: clamp(13px, 2.4vw, 22px);
-    color: var(--muted);
-    letter-spacing: 0.04em;
+    padding-bottom: clamp(10px, 1.2vh, 16px);
+    border-bottom: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: clamp(12px, 2vw, 19px);
+    letter-spacing: 0.06em;
     text-transform: uppercase;
+    color: var(--ink-2);
+    gap: 12px;
   }
-  .pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 14px;
-    border-radius: 999px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    font-size: clamp(12px, 2.1vw, 19px);
-  }
-  .dot {
-    width: 9px; height: 9px; border-radius: 50%;
+  .tel-group { display: flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; }
+  .tel-sep { color: var(--ink-3); }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
     background: var(--green);
+    flex-shrink: 0;
   }
-  .dot.off { background: var(--coral); }
-  .dot.warn { background: var(--gold); }
+  .status-dot.off { background: var(--red); }
+  .batt-chg { color: var(--green); }
+  .batt-warn { color: var(--red); }
 
+  /* ---- Hero Clock & Voice Bar ---- */
   .hero {
     display: flex;
     flex-direction: column;
-    align-items: center;
     justify-content: center;
-    text-align: center;
+    align-items: center;
     flex: 1 1 auto;
     min-height: 0;
+    gap: clamp(10px, 1.6vh, 22px);
   }
-  #orb-btn {
-    border: none;
-    background: transparent;
-    cursor: pointer;
-    padding: 0;
-    margin-bottom: clamp(12px, 2.2vh, 28px);
-    outline: none;
-  }
-  #orb {
-    width: clamp(130px, 26vw, 260px);
-    height: clamp(130px, 26vw, 260px);
-    display: block;
-  }
-  #clock {
-    font-size: clamp(78px, 21vw, 210px);
-    font-weight: 200;
-    letter-spacing: -0.045em;
-    line-height: 0.96;
-    font-variant-numeric: tabular-nums;
-  }
-  #date {
-    margin-top: clamp(10px, 1.5vh, 20px);
-    font-size: clamp(20px, 4.1vw, 40px);
-    font-weight: 400;
-    color: var(--muted);
-    letter-spacing: 0.01em;
-  }
-  #status-line {
-    margin-top: clamp(10px, 1.8vh, 22px);
-    font-size: clamp(15px, 2.8vw, 26px);
-    color: var(--accent);
-    letter-spacing: 0.02em;
-    min-height: 1.4em;
-  }
-  #transcript-box {
-    width: 100%;
-    max-width: 900px;
-    min-height: clamp(64px, 9vh, 130px);
-    padding: clamp(12px, 1.8vh, 22px) clamp(16px, 3vw, 30px);
-    border-radius: 22px;
-    background: var(--surface);
-    border: 1px solid var(--border);
+  .clock-wrap {
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    gap: 6px;
-    margin-top: clamp(12px, 2vh, 24px);
-    text-align: left;
+    align-items: center;
+    line-height: 1;
   }
+  #clock {
+    font-size: clamp(110px, 29vw, 270px);
+    font-weight: 300;
+    letter-spacing: -0.055em;
+    line-height: 0.88;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  #date {
+    margin-top: clamp(12px, 1.8vh, 24px);
+    font-size: clamp(18px, 3.6vw, 34px);
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    color: var(--ink-2);
+  }
+
+  /* Sculptural Monochrome/Amber Voice Bar */
+  #voice-bar {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: clamp(14px, 2.6vw, 24px);
+    padding: clamp(14px, 1.8vh, 22px) clamp(16px, 3vw, 26px);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+    min-height: clamp(72px, 9.5vh, 118px);
+  }
+  #voice-bar:active { background: var(--panel-alt); }
+  #voice-bar.mode-listening { border-color: var(--amber-line); }
+  #voice-bar.mode-thinking { border-color: #6b7280; }
+  #voice-bar.mode-speaking { border-color: rgba(74, 222, 128, 0.45); }
+  #voice-bar.mode-clap { border-color: var(--amber); }
+  #voice-bar.mode-alarm { border-color: var(--red); }
+
+  #eq-icon {
+    width: clamp(32px, 5vw, 48px);
+    height: clamp(32px, 5vw, 48px);
+    flex-shrink: 0;
+  }
+  .voice-copy {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  #status-line {
+    font-family: var(--mono);
+    font-size: clamp(11px, 1.9vw, 17px);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #voice-bar.mode-listening #status-line,
+  #voice-bar.mode-waking #status-line,
+  #voice-bar.mode-clap #status-line { color: var(--amber); }
+  #voice-bar.mode-speaking #status-line { color: var(--green); }
+  #voice-bar.mode-alarm #status-line { color: var(--red); }
+
   #transcript {
-    font-size: clamp(15px, 2.7vw, 25px);
-    color: var(--muted);
+    font-size: clamp(16px, 2.8vw, 26px);
+    color: var(--ink-2);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   #reply {
-    font-size: clamp(16px, 3vw, 29px);
-    color: var(--text);
+    font-size: clamp(17px, 3.1vw, 29px);
+    color: var(--ink);
     line-height: 1.28;
     display: -webkit-box;
     -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
+  #reply:empty { display: none; }
 
+  /* Active timer hairline strip */
   #timer-banner {
     display: none;
+    width: 100%;
     align-items: center;
     justify-content: space-between;
-    padding: clamp(12px, 1.6vh, 20px) clamp(18px, 3vw, 28px);
-    border-radius: 20px;
-    background: rgba(56, 224, 255, 0.12);
-    border: 1px solid rgba(56, 224, 255, 0.35);
-    font-size: clamp(18px, 3.4vw, 32px);
+    padding: clamp(12px, 1.5vh, 18px) clamp(16px, 3vw, 24px);
+    border-radius: 14px;
+    background: var(--amber-dim);
+    border: 1px solid var(--amber-line);
+    font-family: var(--mono);
+    font-size: clamp(17px, 3vw, 28px);
+    color: var(--amber);
     font-variant-numeric: tabular-nums;
   }
   #timer-banner.visible { display: flex; }
 
-  .cards {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: clamp(12px, 2.4vw, 24px);
-    width: 100%;
-  }
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 24px;
-    padding: clamp(16px, 2.4vh, 28px) clamp(16px, 3vw, 28px);
+  /* ---- Instrument Panels ---- */
+  .dock {
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    gap: clamp(10px, 1.5vh, 18px);
+    gap: clamp(12px, 1.8vh, 20px);
+    width: 100%;
   }
-  .card-wide { grid-column: 1 / -1; }
-  .card-label {
-    font-size: clamp(12px, 2.1vw, 20px);
-    color: var(--dim);
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: clamp(16px, 2.1vh, 26px) clamp(16px, 3vw, 26px);
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: clamp(12px, 1.6vh, 18px);
+  }
+  .micro-label {
+    font-family: var(--mono);
+    font-size: clamp(11px, 1.9vw, 18px);
+    letter-spacing: 0.1em;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
+    color: var(--ink-3);
+  }
+  .light-readout {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .card-value {
-    font-size: clamp(24px, 4.8vw, 44px);
-    font-weight: 500;
-    letter-spacing: -0.02em;
-  }
-  .card-sub {
-    font-size: clamp(13px, 2.3vw, 22px);
-    color: var(--muted);
-  }
-
-  .light-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+    align-items: baseline;
     gap: 14px;
   }
-  .btn {
-    border: 1px solid var(--border);
-    background: var(--surface-active);
-    color: var(--text);
-    border-radius: 16px;
-    padding: clamp(10px, 1.5vh, 18px) clamp(16px, 3vw, 28px);
-    font-size: clamp(15px, 2.7vw, 26px);
+  #light-pct {
+    font-size: clamp(28px, 5vw, 48px);
     font-weight: 500;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  .switch-btn {
+    border: 1px solid var(--border-strong);
+    background: var(--panel-alt);
+    color: var(--ink-2);
+    border-radius: 10px;
+    padding: clamp(8px, 1.1vh, 13px) clamp(16px, 2.8vw, 26px);
+    font-family: var(--mono);
+    font-size: clamp(12px, 2vw, 18px);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     cursor: pointer;
   }
-  .btn:active { opacity: 0.72; }
-  .btn-light-on {
-    background: rgba(251, 191, 36, 0.22);
-    border-color: rgba(251, 191, 36, 0.55);
-    color: #fde68a;
+  .switch-btn:active { opacity: 0.72; }
+  .switch-btn.is-on {
+    background: var(--amber-dim);
+    border-color: var(--amber-line);
+    color: var(--amber);
   }
-  .btn-stop {
-    background: rgba(251, 113, 133, 0.18);
-    border-color: rgba(251, 113, 133, 0.45);
-    color: #fecdd3;
-  }
-  .chips {
-    display: flex;
-    gap: 10px;
-    flex-wrap: nowrap;
-  }
-  .chip {
-    flex: 1;
-    text-align: center;
-    padding: clamp(8px, 1.2vh, 14px) 0;
-    border-radius: 12px;
-    background: rgba(255,255,255,0.05);
-    border: 1px solid var(--border);
-    color: var(--muted);
-    font-size: clamp(14px, 2.4vw, 22px);
-    cursor: pointer;
-  }
-  .chip.active {
-    background: rgba(251,191,36,0.22);
-    border-color: rgba(251,191,36,0.55);
-    color: #fde68a;
-  }
+
+  /* Precision 68px Fader */
   #light-bar {
     position: relative;
     width: 100%;
-    height: 56px;
-    border-radius: 18px;
-    background: rgba(255,255,255,0.08);
-    border: 1px solid rgba(255,255,255,0.12);
+    height: 68px;
+    border-radius: 12px;
+    background: #07080a;
+    border: 1px solid var(--border-strong);
     overflow: hidden;
     touch-action: none;
     cursor: pointer;
+    margin-bottom: clamp(12px, 1.5vh, 18px);
   }
   #light-fill {
     position: absolute;
     left: 0; top: 0; bottom: 0;
     width: 0%;
-    background: linear-gradient(90deg, rgba(251,191,36,0.45), rgba(251,191,36,0.88));
+    background: linear-gradient(90deg, rgba(242,169,59,0.28), rgba(242,169,59,0.85));
+    border-right: 3px solid var(--ink);
     pointer-events: none;
   }
+  #light-fill.is-zero { border-right-color: transparent; }
   #light-ticks {
     position: absolute;
     inset: 0;
     display: flex;
     justify-content: space-evenly;
-    align-items: center;
+    align-items: flex-end;
+    padding-bottom: 8px;
     pointer-events: none;
   }
   #light-ticks span {
-    width: 2px;
-    height: 16px;
-    border-radius: 2px;
-    background: rgba(255,255,255,0.22);
+    width: 1px;
+    height: 10px;
+    background: rgba(245, 244, 240, 0.22);
   }
-  .actions-row {
+  #light-ticks span.major { height: 18px; background: rgba(245, 244, 240, 0.36); }
+
+  /* Joined Segmented Hairline Preset Strip */
+  .seg-strip {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .chip {
+    background: transparent;
+    border: none;
+    border-right: 1px solid var(--border);
+    color: var(--ink-2);
+    padding: clamp(11px, 1.4vh, 17px) 0;
+    font-family: var(--mono);
+    font-size: clamp(13px, 2.2vw, 20px);
+    letter-spacing: 0.04em;
+    cursor: pointer;
+  }
+  .chip:last-child { border-right: none; }
+  .chip:active { background: var(--panel-alt); }
+  .chip.active {
+    background: var(--amber-dim);
+    color: var(--amber);
+    font-weight: 600;
+  }
+
+  /* 2-Column Utility Row (Weather + Alarm) */
+  .util-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: clamp(12px, 2.2vw, 20px);
+  }
+  .tile {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: clamp(16px, 2.1vh, 26px) clamp(16px, 2.8vw, 24px);
     display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: clamp(10px, 1.4vh, 16px);
+    text-align: left;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .tile:active { background: var(--panel-alt); }
+  .tile.alarm-armed { border-color: var(--amber-line); }
+  .tile.alarm-ringing { border-color: var(--red); background: var(--red-dim); }
+
+  .wx-main {
+    display: flex;
+    align-items: center;
     gap: clamp(10px, 2vw, 18px);
   }
-  .actions-row .btn { flex: 1; text-align: center; }
+  #wx-icon {
+    width: clamp(44px, 7.6vw, 72px);
+    height: clamp(44px, 7.6vw, 72px);
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #wx-icon svg { width: 100%; height: 100%; display: block; }
+  #wx-temp {
+    font-size: clamp(32px, 6.4vw, 62px);
+    font-weight: 400;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .tile-sub {
+    font-size: clamp(13px, 2.3vw, 22px);
+    color: var(--ink-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .alarm-main {
+    display: flex;
+    align-items: center;
+    gap: clamp(8px, 1.8vw, 14px);
+  }
+  .alarm-bell {
+    width: clamp(28px, 4.6vw, 44px);
+    height: clamp(28px, 4.6vw, 44px);
+    flex-shrink: 0;
+    color: var(--ink-3);
+  }
+  .tile.alarm-armed .alarm-bell { color: var(--amber); }
+  .tile.alarm-ringing .alarm-bell { color: var(--red); }
+  #alarm-lbl {
+    font-size: clamp(26px, 5vw, 46px);
+    font-weight: 400;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #alarm-sub {
+    font-family: var(--mono);
+    font-size: clamp(11px, 1.8vw, 17px);
+    letter-spacing: 0.04em;
+    color: var(--ink-3);
+  }
+  .tile.alarm-armed #alarm-sub { color: var(--amber); }
+  .tile.alarm-ringing #alarm-sub { color: var(--red); }
 
-  footer {
+  /* Minimal Bottom Hardware Keys */
+  .action-strip {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: clamp(10px, 1.8vw, 16px);
+  }
+  .hw-btn {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--ink-2);
+    border-radius: 12px;
+    padding: clamp(12px, 1.6vh, 20px) 10px;
+    font-family: var(--mono);
+    font-size: clamp(12px, 2vw, 19px);
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    cursor: pointer;
+    text-align: center;
+  }
+  .hw-btn:active { background: var(--panel-alt); color: var(--ink); }
+  .hw-btn.primary { color: var(--ink); border-color: var(--border-strong); }
+  .hw-btn.danger { color: var(--red); }
+
+  /* ---- Alarm Modal Drawer ---- */
+  #alarm-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.88);
+    z-index: 40;
+    padding: clamp(20px, 4vh, 44px) clamp(18px, 4vw, 40px);
+    align-items: center;
+    justify-content: center;
+  }
+  #alarm-modal.open { display: flex; }
+  .modal-card {
+    width: 100%;
+    max-width: 780px;
+    background: #0c0d10;
+    border: 1px solid var(--border-strong);
+    border-radius: 22px;
+    padding: clamp(20px, 3vh, 34px);
+    display: flex;
+    flex-direction: column;
+    gap: clamp(16px, 2.2vh, 24px);
+  }
+  .modal-head {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 8px 16px;
-    font-size: clamp(11px, 1.9vw, 17px);
-    color: var(--dim);
-    letter-spacing: 0.04em;
-    border-top: 1px solid rgba(255,255,255,0.06);
-    padding-top: clamp(10px, 1.4vh, 16px);
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 12px;
   }
-  .meta-group { display: flex; gap: 14px; align-items: center; }
-  .batt-warn { color: var(--coral); font-weight: 500; }
-  .batt-chg { color: var(--green); }
+  .modal-title {
+    font-family: var(--mono);
+    font-size: clamp(14px, 2.4vw, 22px);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink);
+  }
+  .time-picker {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(12px, 3vw, 28px);
+    padding: clamp(8px, 1vh, 14px) 0;
+  }
+  .time-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .step-row { display: flex; gap: 8px; }
+  .step-btn {
+    min-width: clamp(54px, 9vw, 84px);
+    padding: clamp(10px, 1.3vh, 16px) 8px;
+    background: var(--panel-alt);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: clamp(15px, 2.6vw, 24px);
+    cursor: pointer;
+  }
+  .step-btn:active { background: #1e222b; }
+  .time-digit {
+    font-size: clamp(64px, 14vw, 128px);
+    font-weight: 300;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    color: var(--ink);
+  }
+  .time-colon {
+    font-size: clamp(48px, 10vw, 96px);
+    font-weight: 200;
+    color: var(--ink-3);
+  }
+  .preset-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 8px;
+  }
+  .preset-btn {
+    padding: clamp(10px, 1.2vh, 15px) 4px;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--ink-2);
+    font-family: var(--mono);
+    font-size: clamp(12px, 2vw, 18px);
+    cursor: pointer;
+  }
+  .preset-btn:active { color: var(--amber); border-color: var(--amber-line); }
+  .toggle-list {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: clamp(14px, 1.8vh, 20px) clamp(16px, 2.8vw, 22px);
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--border);
+    color: var(--ink);
+    font-size: clamp(15px, 2.6vw, 24px);
+    cursor: pointer;
+    text-align: left;
+  }
+  .toggle-row:last-child { border-bottom: none; }
+  .toggle-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .toggle-sub {
+    font-family: var(--mono);
+    font-size: clamp(11px, 1.7vw, 15px);
+    color: var(--ink-3);
+  }
+  .pill-state {
+    font-family: var(--mono);
+    font-size: clamp(12px, 2vw, 18px);
+    letter-spacing: 0.08em;
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    color: var(--ink-3);
+    min-width: 72px;
+    text-align: center;
+  }
+  .pill-state.on {
+    background: var(--amber-dim);
+    border-color: var(--amber-line);
+    color: var(--amber);
+  }
+  .modal-actions {
+    display: grid;
+    grid-template-columns: 1fr 1.6fr;
+    gap: 12px;
+  }
+  .modal-btn {
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    padding: clamp(14px, 1.8vh, 22px);
+    font-family: var(--mono);
+    font-size: clamp(13px, 2.3vw, 21px);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    background: var(--panel-alt);
+    color: var(--ink);
+  }
+  .modal-btn.save {
+    background: var(--amber);
+    border-color: var(--amber);
+    color: #0b0c0e;
+    font-weight: 700;
+  }
+
+  /* ---- Full-Screen Ringing Overlay ---- */
+  #alarm-ring-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #0a0404;
+    z-index: 60;
+    padding: clamp(28px, 6vh, 64px) clamp(24px, 5vw, 48px);
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    text-align: center;
+  }
+  #alarm-ring-overlay.open { display: flex; }
+  .ring-badge {
+    font-family: var(--mono);
+    font-size: clamp(14px, 2.6vw, 24px);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--amber);
+    padding: 10px 22px;
+    border: 1px solid var(--amber-line);
+    border-radius: 999px;
+    background: var(--amber-dim);
+  }
+  #ring-clock {
+    font-size: clamp(104px, 28vw, 240px);
+    font-weight: 300;
+    letter-spacing: -0.05em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  #ring-title {
+    font-size: clamp(26px, 5vw, 46px);
+    color: var(--red);
+    font-weight: 500;
+  }
+  .ring-btns {
+    width: 100%;
+    max-width: 760px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .ring-btn {
+    border-radius: 18px;
+    padding: clamp(24px, 4vh, 42px) 16px;
+    font-family: var(--mono);
+    font-size: clamp(18px, 3.4vw, 32px);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border: 1px solid var(--border-strong);
+  }
+  .ring-btn.snooze { background: var(--panel-alt); color: var(--ink); }
+  .ring-btn.dismiss { background: var(--red); border-color: var(--red); color: #0b0c0e; }
 
   @media (orientation: landscape) {
-    .hero { flex-direction: row; gap: 36px; text-align: left; }
-    #transcript-box { margin-top: 0; }
-    .cards { grid-template-columns: 1.5fr 1fr 1fr; }
-    .card-wide { grid-column: auto; }
+    .hero { flex-direction: row; justify-content: space-between; gap: 34px; }
+    .clock-wrap { align-items: flex-start; }
+    #voice-bar { max-width: 52%; }
+    .dock { display: grid; grid-template-columns: 1.35fr 1fr; align-items: stretch; }
+    .action-strip { grid-column: 1 / -1; }
   }
 </style>
 </head>
 <body>
 <div id="stage">
-  <div class="top-row">
-    <div class="pill"><span class="dot" id="dot-llm"></span><span id="lbl-llm">LFM3 Local</span></div>
-    <div class="pill"><span id="lbl-home">Room</span></div>
-    <div class="pill"><span class="dot" id="dot-mic"></span><span>"Hey Hermes" · 2× Clap</span></div>
-  </div>
-
-  <div class="hero">
-    <button id="orb-btn" aria-label="Tap to speak">
-      <svg id="orb" viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <radialGradient id="halo" cx="50%" cy="50%" r="50%">
-            <stop id="h0" offset="0%" stop-color="#5b8cff" stop-opacity="0.46"/>
-            <stop id="h1" offset="50%" stop-color="#5b8cff" stop-opacity="0.14"/>
-            <stop offset="100%" stop-color="#05070b" stop-opacity="0"/>
-          </radialGradient>
-          <radialGradient id="core" cx="35%" cy="35%" r="65%">
-            <stop id="c0" offset="0%" stop-color="#9be7ff"/>
-            <stop id="c1" offset="52%" stop-color="#5b8cff"/>
-            <stop id="c2" offset="100%" stop-color="#221d63"/>
-          </radialGradient>
-        </defs>
-        <circle cx="110" cy="110" r="106" fill="url(#halo)"/>
-        <circle cx="110" cy="110" r="54" fill="url(#core)"/>
-      </svg>
-    </button>
-    <div id="clock">--:--</div>
-    <div id="date"></div>
-    <div id="status-line">Ready · Tap orb or say "Hey Hermes"</div>
-    <div id="transcript-box">
-      <div id="transcript">Listening locally for "Hey Hermes" or double-clap…</div>
-      <div id="reply"></div>
+  <header class="telemetry">
+    <div class="tel-group">
+      <span class="status-dot" id="dot-llm"></span>
+      <span id="lbl-llm">LFM3</span>
+      <span class="tel-sep">·</span>
+      <span id="lbl-home">ROOM</span>
     </div>
-  </div>
+    <div class="tel-group">
+      <span id="foot-batt">--</span>
+      <span class="tel-sep">·</span>
+      <span id="foot-mem">--</span>
+    </div>
+  </header>
 
-  <div id="timer-banner">
-    <span id="timer-text">Timer 00:00</span>
-    <button class="btn btn-stop" id="timer-cancel">Cancel</button>
-  </div>
+  <main class="hero">
+    <div class="clock-wrap">
+      <div id="clock">--:--</div>
+      <div id="date"></div>
+    </div>
 
-  <div class="cards">
-    <div class="card card-wide">
-      <div class="card-label">
-        <span>Room Light</span>
-        <span id="light-state-txt">--</span>
+    <button id="voice-bar" type="button" aria-label="Tap to speak or stop">
+      <svg id="eq-icon" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect id="eq0" x="4"  y="16" width="4" height="8"  rx="2" fill="#8c9099"/>
+        <rect id="eq1" x="11" y="12" width="4" height="16" rx="2" fill="#8c9099"/>
+        <rect id="eq2" x="18" y="8"  width="4" height="24" rx="2" fill="#f5f4f0"/>
+        <rect id="eq3" x="25" y="12" width="4" height="16" rx="2" fill="#8c9099"/>
+        <rect id="eq4" x="32" y="16" width="4" height="8"  rx="2" fill="#8c9099"/>
+      </svg>
+      <div class="voice-copy">
+        <div id="status-line">READY · "HEY HERMES" · 2× CLAP</div>
+        <div id="transcript">Tap to speak or ask anything</div>
+        <div id="reply"></div>
       </div>
-      <div class="light-row">
-        <button class="btn" id="light-toggle">Toggle Light</button>
-        <div class="card-value" id="light-pct">--%</div>
+    </button>
+
+    <div id="timer-banner">
+      <span id="timer-text">TIMER 00:00</span>
+      <button class="switch-btn" id="timer-cancel" type="button">Cancel</button>
+    </div>
+  </main>
+
+  <section class="dock">
+    <div class="panel">
+      <div class="panel-head">
+        <div class="light-readout">
+          <span class="micro-label">Room Light</span>
+          <span id="light-pct">--%</span>
+        </div>
+        <button class="switch-btn" id="light-toggle" type="button">Off</button>
       </div>
       <div id="light-bar" role="slider" aria-label="Light brightness" aria-valuemin="1" aria-valuemax="100" aria-valuenow="50">
         <div id="light-fill"></div>
-        <div id="light-ticks"><span></span><span></span><span></span><span></span></div>
+        <div id="light-ticks">
+          <span></span><span></span><span class="major"></span><span></span>
+          <span class="major"></span><span></span><span class="major"></span><span></span><span></span>
+        </div>
       </div>
-      <div class="chips">
-        <button class="chip" data-pct="10">10%</button>
-        <button class="chip" data-pct="25">25%</button>
-        <button class="chip" data-pct="50">50%</button>
-        <button class="chip" data-pct="100">100%</button>
-        <button class="chip" data-off="1">Off</button>
+      <div class="seg-strip">
+        <button class="chip" data-pct="10" type="button">10%</button>
+        <button class="chip" data-pct="25" type="button">25%</button>
+        <button class="chip" data-pct="50" type="button">50%</button>
+        <button class="chip" data-pct="100" type="button">100%</button>
+        <button class="chip" data-off="1" type="button">OFF</button>
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-label">Weather</div>
-      <div class="card-value" id="wx-temp">--°C</div>
-      <div class="card-sub" id="wx-state">--</div>
+    <div class="util-grid">
+      <button class="tile" id="wx-tile" type="button" aria-label="Tap for weather forecast">
+        <span class="micro-label">Weather</span>
+        <div class="wx-main">
+          <span id="wx-icon"></span>
+          <span id="wx-temp">--°</span>
+        </div>
+        <div class="tile-sub" id="wx-state">--</div>
+      </button>
+
+      <button class="tile" id="alarm-tile" type="button" aria-label="Open alarm controls">
+        <span class="micro-label">Alarm</span>
+        <div class="alarm-main">
+          <svg class="alarm-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+          <span id="alarm-lbl">No alarm</span>
+        </div>
+        <div id="alarm-sub">Tap to set · Lights 100%</div>
+      </button>
     </div>
 
-    <div class="card">
-      <div class="card-label">Next Alarm</div>
-      <div class="card-value" id="alarm-lbl" style="font-size:clamp(20px,3.8vw,36px)">No alarm</div>
-      <div class="card-sub" id="display-mode-txt">Display: Auto</div>
+    <div class="action-strip">
+      <button class="hw-btn primary" id="btn-listen" type="button">Speak</button>
+      <button class="hw-btn danger" id="btn-stop" type="button">Stop</button>
+      <button class="hw-btn" id="btn-night" type="button">Display: Auto</button>
+    </div>
+  </section>
+</div>
+
+<!-- Alarm Configuration Drawer -->
+<div id="alarm-modal" role="dialog" aria-modal="true" aria-label="Alarm settings">
+  <div class="modal-card">
+    <div class="modal-head">
+      <span class="modal-title">Alarm &amp; Wake Light</span>
+      <button class="switch-btn" id="alarm-close" type="button">Close</button>
     </div>
 
-    <div class="card card-wide">
-      <div class="actions-row">
-        <button class="btn" id="btn-listen">Speak</button>
-        <button class="btn btn-stop" id="btn-stop">Stop</button>
-        <button class="btn" id="btn-night">Auto Dim</button>
+    <div class="time-picker">
+      <div class="time-col">
+        <div class="step-row">
+          <button class="step-btn" data-step="h:1" type="button">+1h</button>
+        </div>
+        <div class="time-digit" id="pick-hour">07</div>
+        <div class="step-row">
+          <button class="step-btn" data-step="h:-1" type="button">-1h</button>
+        </div>
       </div>
+      <div class="time-colon">:</div>
+      <div class="time-col">
+        <div class="step-row">
+          <button class="step-btn" data-step="m:5" type="button">+5m</button>
+          <button class="step-btn" data-step="m:1" type="button">+1m</button>
+        </div>
+        <div class="time-digit" id="pick-min">00</div>
+        <div class="step-row">
+          <button class="step-btn" data-step="m:-5" type="button">-5m</button>
+          <button class="step-btn" data-step="m:-1" type="button">-1m</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="preset-grid">
+      <button class="preset-btn" data-set="6:30" type="button">06:30</button>
+      <button class="preset-btn" data-set="7:00" type="button">07:00</button>
+      <button class="preset-btn" data-set="7:30" type="button">07:30</button>
+      <button class="preset-btn" data-set="8:00" type="button">08:00</button>
+      <button class="preset-btn" data-rel="420" type="button">+7h</button>
+      <button class="preset-btn" data-rel="480" type="button">+8h</button>
+    </div>
+
+    <div class="toggle-list">
+      <button class="toggle-row" id="tog-enabled" type="button">
+        <div class="toggle-meta">
+          <span>Alarm Enabled</span>
+          <span class="toggle-sub">Ring on PhonePod at selected time</span>
+        </div>
+        <span class="pill-state" id="pill-enabled">OFF</span>
+      </button>
+      <button class="toggle-row" id="tog-light" type="button">
+        <div class="toggle-meta">
+          <span>Lights Full Blast (100%)</span>
+          <span class="toggle-sub">Turn room light on to 100% when alarm fires</span>
+        </div>
+        <span class="pill-state on" id="pill-light">ON</span>
+      </button>
+      <button class="toggle-row" id="tog-repeat" type="button">
+        <div class="toggle-meta">
+          <span>Repeat Daily</span>
+          <span class="toggle-sub">Keep alarm armed every morning</span>
+        </div>
+        <span class="pill-state" id="pill-repeat">OFF</span>
+      </button>
+      <button class="toggle-row" id="tog-ha-sync" type="button">
+        <div class="toggle-meta">
+          <span>Sync Phone Alarm &rarr; Lights 100%</span>
+          <span class="toggle-sub" id="ha-alarm-status">Phone alarm: none</span>
+        </div>
+        <span class="pill-state on" id="pill-ha-sync">ON</span>
+      </button>
+    </div>
+
+    <div class="modal-actions">
+      <button class="modal-btn" id="alarm-off" type="button">Turn Off</button>
+      <button class="modal-btn save" id="alarm-save" type="button">Save &amp; Arm</button>
     </div>
   </div>
+</div>
 
-  <footer>
-    <div class="meta-group">
-      <span id="foot-hermes">Hermes: local</span>
-      <span id="foot-mem">RAM: --</span>
-    </div>
-    <div class="meta-group">
-      <span id="foot-batt">Battery: --</span>
-    </div>
-  </footer>
+<!-- Full-Screen Ringing Overlay -->
+<div id="alarm-ring-overlay" role="alertdialog" aria-modal="true" aria-label="Alarm ringing">
+  <div class="ring-badge" id="ring-badge">Lights 100%</div>
+  <div>
+    <div id="ring-clock">--:--</div>
+    <div id="ring-title">Alarm</div>
+  </div>
+  <div class="ring-btns">
+    <button class="ring-btn snooze" id="btn-snooze" type="button">Snooze 9m</button>
+    <button class="ring-btn dismiss" id="btn-dismiss" type="button">Dismiss</button>
+  </div>
 </div>
 
 <script>
-const ORB_PALETTES = {
-  idle:      ["#5b8cff", "#9be7ff", "#5b8cff", "#221d63", "#5b8cff"],
-  waking:    ["#fbbf24", "#fef08a", "#f59e0b", "#78350f", "#fbbf24"],
-  listening: ["#38e0ff", "#e0faff", "#06b6d4", "#083344", "#38e0ff"],
-  thinking:  ["#a78bfa", "#ede9fe", "#7c3aed", "#2e1065", "#a78bfa"],
-  speaking:  ["#34d399", "#d1fae5", "#10b981", "#064e3b", "#34d399"],
-  alarm:     ["#fb7185", "#ffe4e6", "#f43f5e", "#4c0519", "#fb7185"],
-  clap:      ["#fbbf24", "#fef9c3", "#f59e0b", "#451a03", "#fbbf24"],
+// ---- Custom Inline SVG Weather Icon Pack (zero external assets, zero animations) ----
+function weatherIconSVG(rawState) {
+  const k = String(rawState || "").toLowerCase();
+  const hr = new Date().getHours();
+  const isNight = hr >= 20 || hr < 6;
+
+  const cloud = '<path d="M18 39h26a9 9 0 0 0 1.4-17.9A12 12 0 0 0 22.8 18 10.5 10.5 0 0 0 18 39Z" fill="#cbd5e1"/>';
+  const cloudDark = '<path d="M18 38h26a9 9 0 0 0 1.4-17.9A12 12 0 0 0 22.8 17 10.5 10.5 0 0 0 18 38Z" fill="#94a3b8"/>';
+  const sunCore = '<circle cx="32" cy="32" r="10.5" fill="#f2a93b"/>' +
+    '<g stroke="#f2a93b" stroke-width="2.6" stroke-linecap="round">' +
+    '<line x1="32" y1="11" x2="32" y2="16"/><line x1="32" y1="48" x2="32" y2="53"/>' +
+    '<line x1="11" y1="32" x2="16" y2="32"/><line x1="48" y1="32" x2="53" y2="32"/>' +
+    '<line x1="17.2" y1="17.2" x2="20.7" y2="20.7"/><line x1="43.3" y1="43.3" x2="46.8" y2="46.8"/>' +
+    '<line x1="46.8" y1="17.2" x2="43.3" y2="20.7"/><line x1="20.7" y1="43.3" x2="17.2" y2="46.8"/></g>';
+  const moon = '<path d="M39.5 15.5a15.5 15.5 0 1 0 11 26.5 13 13 0 0 1-11-26.5Z" fill="#cbd5e1"/>';
+  const sunPeek = '<circle cx="24" cy="22" r="8" fill="#f2a93b"/>' +
+    '<g stroke="#f2a93b" stroke-width="2.2" stroke-linecap="round">' +
+    '<line x1="24" y1="8" x2="24" y2="11"/><line x1="10" y1="22" x2="13" y2="22"/>' +
+    '<line x1="14" y1="12" x2="16.5" y2="14.5"/><line x1="34" y1="12" x2="31.5" y2="14.5"/></g>';
+  const moonPeek = '<path d="M27 12a9 9 0 1 0 8.2 12.8A7.5 7.5 0 0 1 27 12Z" fill="#cbd5e1"/>';
+  const drops = '<g stroke="#60a5fa" stroke-width="2.6" stroke-linecap="round">' +
+    '<line x1="23" y1="43" x2="20" y2="51"/><line x1="33" y1="43" x2="30" y2="51"/><line x1="43" y1="43" x2="40" y2="51"/></g>';
+  const heavyDrops = '<g stroke="#3b82f6" stroke-width="3" stroke-linecap="round">' +
+    '<line x1="21" y1="42" x2="16" y2="54"/><line x1="31" y1="42" x2="26" y2="54"/><line x1="41" y1="42" x2="36" y2="54"/><line x1="49" y1="42" x2="45" y2="51"/></g>';
+  const bolt = '<polygon points="34,37 26,48 32,48 29,57 41,44 34,44" fill="#f2a93b"/>';
+  const snow = '<g fill="#e2e8f0"><circle cx="22" cy="46" r="2.6"/><circle cx="32" cy="51" r="2.6"/><circle cx="42" cy="46" r="2.6"/><circle cx="27" cy="53" r="1.8"/><circle cx="38" cy="53" r="1.8"/></g>';
+  const fog = '<g stroke="#94a3b8" stroke-width="3" stroke-linecap="round">' +
+    '<line x1="13" y1="24" x2="51" y2="24"/><line x1="9" y1="33" x2="46" y2="33"/><line x1="17" y1="42" x2="54" y2="42"/></g>';
+  const wind = '<g fill="none" stroke="#94a3b8" stroke-width="3" stroke-linecap="round">' +
+    '<path d="M10 26h30a5 5 0 1 0-5-5"/><path d="M10 35h36a5 5 0 1 1-5 5"/><path d="M10 44h20"/></g>';
+
+  let body = cloud;
+  if (k === "sunny") body = sunCore;
+  else if (k === "clear-night") body = moon;
+  else if (k === "clear") body = isNight ? moon : sunCore;
+  else if (k === "partlycloudy" || k === "partly-cloudy") body = (isNight ? moonPeek : sunPeek) + cloud;
+  else if (k === "cloudy" || k === "overcast") body = cloudDark;
+  else if (k === "fog" || k === "exceptional") body = fog;
+  else if (k === "rainy") body = cloudDark + drops;
+  else if (k === "pouring") body = cloudDark + heavyDrops;
+  else if (k === "lightning") body = cloudDark + bolt;
+  else if (k === "lightning-rainy") body = cloudDark + bolt + '<g stroke="#60a5fa" stroke-width="2.4" stroke-linecap="round"><line x1="21" y1="43" x2="18" y2="50"/><line x1="44" y1="43" x2="41" y2="50"/></g>';
+  else if (k === "snowy") body = cloud + snow;
+  else if (k === "snowy-rainy") body = cloudDark + '<g stroke="#60a5fa" stroke-width="2.4" stroke-linecap="round"><line x1="22" y1="43" x2="19" y2="51"/></g><g fill="#e2e8f0"><circle cx="33" cy="48" r="2.6"/><circle cx="43" cy="45" r="2.4"/></g>';
+  else if (k === "hail") body = cloudDark + '<g fill="#cbd5e1"><circle cx="22" cy="47" r="3"/><circle cx="33" cy="51" r="3"/><circle cx="44" cy="46" r="3"/></g>';
+  else if (k === "windy" || k === "windy-variant") body = wind;
+
+  return `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${body}</svg>`;
+}
+
+const WEATHER_LABELS = {
+  "partlycloudy": "Partly cloudy",
+  "clear-night": "Clear",
+  "lightning-rainy": "Stormy",
+  "pouring": "Heavy rain",
+  "windy-variant": "Windy",
 };
+
+function humanizeWeather(state) {
+  if (!state || state === "unknown") return "--";
+  const k = String(state).toLowerCase();
+  return WEATHER_LABELS[k] || (k.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()));
+}
+
+// Static mode-driven equalizer bars (zero continuous animation!)
+const EQ_MODES = {
+  idle:      { h: [8, 16, 24, 16, 8],   c: "#8c9099", hi: "#f5f4f0" },
+  waking:    { h: [12, 22, 30, 22, 12], c: "#f2a93b", hi: "#f2a93b" },
+  listening: { h: [16, 28, 34, 28, 16], c: "#f2a93b", hi: "#fde68a" },
+  thinking:  { h: [12, 12, 26, 12, 12], c: "#8c9099", hi: "#f5f4f0" },
+  speaking:  { h: [14, 26, 32, 22, 14], c: "#4ade80", hi: "#86efac" },
+  clap:      { h: [30, 14, 34, 14, 30], c: "#f2a93b", hi: "#fde68a" },
+  alarm:     { h: [26, 32, 34, 32, 26], c: "#f25f5c", hi: "#fca5a5" },
+};
+
+function setVoiceVisual(mode) {
+  const bar = document.getElementById("voice-bar");
+  bar.className = `mode-${mode}`;
+  const spec = EQ_MODES[mode] || EQ_MODES.idle;
+  for (let i = 0; i < 5; i++) {
+    const r = document.getElementById(`eq${i}`);
+    const h = spec.h[i];
+    r.setAttribute("height", String(h));
+    r.setAttribute("y", String(20 - h / 2));
+    r.setAttribute("fill", i === 2 ? spec.hi : spec.c);
+  }
+}
 
 let lastClapFlash = 0;
 let currentMode = "idle";
@@ -411,6 +929,7 @@ let currentDisplayMode = "auto";
 let activeTimers = [];
 let sseDisconnected = false;
 let lastWakeSend = 0;
+let lastWxKey = "";
 
 // Slider state (deduplicated touch/pointer + single-flight serialized POST)
 let draggingLight = false;
@@ -422,45 +941,32 @@ let queuedLightPct = null;
 let lastLightSendAt = 0;
 let lightThrottleTimer = null;
 
-const WEATHER_LABELS = {
-  "partlycloudy": "partly cloudy",
-  "clear-night": "clear",
-  "lightning-rainy": "stormy",
-  "pouring": "heavy rain",
-  "windy-variant": "windy",
+// Alarm drawer draft state (never clobbered by SSE while open)
+let alarmModalOpen = false;
+let lastAlarmState = null;
+let draftAlarm = {
+  enabled: false,
+  hour: 7,
+  minute: 0,
+  label: "Alarm",
+  full_blast_light: true,
+  sync_ha_alarm_light: true,
+  repeat_daily: false,
 };
-
-function humanizeWeather(state) {
-  if (!state) return "--";
-  const k = String(state).toLowerCase();
-  return WEATHER_LABELS[k] || k.replace(/-/g, " ");
-}
 
 function setLightBar(pct) {
   const clamped = Math.max(0, Math.min(100, pct));
-  document.getElementById("light-fill").style.width = `${clamped}%`;
+  const fill = document.getElementById("light-fill");
+  fill.style.width = `${clamped}%`;
+  fill.classList.toggle("is-zero", clamped <= 0);
   document.getElementById("light-bar").setAttribute("aria-valuenow", String(clamped));
 }
 
 function updateActiveChip(isOn, pct) {
   document.querySelectorAll(".chip").forEach((el) => {
-    if (el.dataset.off) {
-      el.classList.toggle("active", !isOn);
-    } else {
-      const target = parseInt(el.dataset.pct, 10);
-      el.classList.toggle("active", isOn && Math.abs(pct - target) <= 2);
-    }
+    if (el.dataset.off) el.classList.toggle("active", !isOn);
+    else el.classList.toggle("active", isOn && Math.abs(pct - parseInt(el.dataset.pct, 10)) <= 2);
   });
-}
-
-function setOrb(name) {
-  const p = ORB_PALETTES[name] || ORB_PALETTES.idle;
-  document.getElementById("h0").setAttribute("stop-color", p[0]);
-  document.getElementById("h1").setAttribute("stop-color", p[0]);
-  document.getElementById("c0").setAttribute("stop-color", p[1]);
-  document.getElementById("c1").setAttribute("stop-color", p[2]);
-  document.getElementById("c2").setAttribute("stop-color", p[3]);
-  document.getElementById("status-line").style.color = p[4];
 }
 
 function fmtTime(sec) {
@@ -468,14 +974,15 @@ function fmtTime(sec) {
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
   const s = sec % 60;
-  if (h > 0) return `${h}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
-  return `${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
+  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
 function tickClock() {
   const now = new Date();
-  document.getElementById("clock").textContent =
-    now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
+  const hhmm = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
+  document.getElementById("clock").textContent = hhmm;
+  document.getElementById("ring-clock").textContent = hhmm;
   document.getElementById("date").textContent =
     now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
@@ -483,99 +990,163 @@ function tickClock() {
   if (activeTimers.length > 0) {
     const t = activeTimers[0];
     const rem = Math.max(0, t.end_ts - Date.now() / 1000);
-    document.getElementById("timer-text").textContent = `${t.label} · ${fmtTime(rem)}`;
+    document.getElementById("timer-text").textContent = `${t.label.toUpperCase()} · ${fmtTime(rem)}`;
     banner.classList.add("visible");
   } else {
     banner.classList.remove("visible");
   }
 }
 
-// Gentle anti-burn-in shift every 2 minutes
+// Gentle anti-burn-in pixel drift every 2 minutes
 let driftIdx = 0;
-const DRIFTS = [[0,0],[3,2],[-3,2],[2,-3],[-2,-2]];
+const DRIFTS = [[0,0],[2,2],[-2,2],[2,-2],[-2,-1]];
 setInterval(() => {
   driftIdx = (driftIdx + 1) % DRIFTS.length;
   const [x, y] = DRIFTS[driftIdx];
   document.getElementById("stage").style.transform = `translate(${x}px, ${y}px)`;
 }, 120000);
 
+function renderAlarmDraft() {
+  document.getElementById("pick-hour").textContent = String(draftAlarm.hour).padStart(2, "0");
+  document.getElementById("pick-min").textContent = String(draftAlarm.minute).padStart(2, "0");
+  const setPill = (id, on) => {
+    const el = document.getElementById(id);
+    el.textContent = on ? "ON" : "OFF";
+    el.classList.toggle("on", !!on);
+  };
+  setPill("pill-enabled", draftAlarm.enabled);
+  setPill("pill-light", draftAlarm.full_blast_light);
+  setPill("pill-repeat", draftAlarm.repeat_daily);
+  setPill("pill-ha-sync", draftAlarm.sync_ha_alarm_light);
+}
+
+function openAlarmModal() {
+  const local = (lastAlarmState && lastAlarmState.local) || {};
+  draftAlarm = {
+    enabled: !!local.enabled,
+    hour: Number.isInteger(local.hour) ? local.hour : 7,
+    minute: Number.isInteger(local.minute) ? local.minute : 0,
+    label: local.label || "Alarm",
+    full_blast_light: local.full_blast_light !== false,
+    sync_ha_alarm_light: local.sync_ha_alarm_light !== false,
+    repeat_daily: !!local.repeat_daily,
+  };
+  const haLbl = (lastAlarmState && lastAlarmState.ha && lastAlarmState.ha.label) || "No alarm";
+  document.getElementById("ha-alarm-status").textContent = `Phone alarm: ${haLbl}`;
+  renderAlarmDraft();
+  alarmModalOpen = true;
+  document.getElementById("alarm-modal").classList.add("open");
+}
+
+function closeAlarmModal() {
+  alarmModalOpen = false;
+  document.getElementById("alarm-modal").classList.remove("open");
+}
+
 function applyState(st) {
   if (!st) return;
   sseDisconnected = false;
   currentMode = st.mode || "idle";
-  setOrb(currentMode);
+  setVoiceVisual(currentMode);
 
   if (st.clap_flash && st.clap_flash !== lastClapFlash) {
     const isInit = lastClapFlash === 0;
     lastClapFlash = st.clap_flash;
     if (!isInit) {
-      setOrb("clap");
-      setTimeout(() => setOrb(currentMode), 1100);
+      setVoiceVisual("clap");
+      setTimeout(() => setVoiceVisual(currentMode), 1100);
     }
   }
 
-  document.getElementById("status-line").textContent = st.status_text || "";
-  document.getElementById("transcript").textContent = st.transcript ? `“${st.transcript}”` : (st.last_event || 'Listening locally for "Hey Hermes" or double-clap…');
+  document.getElementById("status-line").textContent = (st.status_text || 'Ready · "Hey Hermes" · 2× Clap').toUpperCase();
+  document.getElementById("transcript").textContent = st.transcript
+    ? `“${st.transcript}”`
+    : (st.last_event || "Tap to speak or ask anything");
   document.getElementById("reply").textContent = st.reply || "";
 
+  // Light
   const l = st.light || {};
   const isOn = l.state === "on";
   const toggleBtn = document.getElementById("light-toggle");
-  toggleBtn.textContent = isOn ? "Turn Off" : "Turn On";
-  toggleBtn.classList.toggle("btn-light-on", isOn);
-  document.getElementById("light-state-txt").textContent = l.state ? l.state.toUpperCase() : "--";
+  toggleBtn.textContent = isOn ? "ON" : "OFF";
+  toggleBtn.classList.toggle("is-on", isOn);
 
   const sliderLocked = draggingLight || Date.now() < sliderLockUntil;
   if (!sliderLocked) {
     const pct = isOn ? (l.brightness_pct ?? 100) : 0;
-    document.getElementById("light-pct").textContent = isOn ? `${pct}%` : "Off";
+    document.getElementById("light-pct").textContent = isOn ? `${pct}%` : "OFF";
     setLightBar(pct);
     updateActiveChip(isOn, pct);
   }
 
+  // Weather with inline SVG icon pack before temperature
   const wx = st.weather || {};
-  document.getElementById("wx-temp").textContent = wx.temp != null ? `${wx.temp}${wx.unit || "°C"}` : "--°C";
+  const wxKey = `${wx.state || "unknown"}:${new Date().getHours() >= 20 || new Date().getHours() < 6 ? "n" : "d"}`;
+  if (wxKey !== lastWxKey) {
+    lastWxKey = wxKey;
+    document.getElementById("wx-icon").innerHTML = weatherIconSVG(wx.state);
+  }
+  document.getElementById("wx-temp").textContent = wx.temp != null ? `${Math.round(Number(wx.temp) * 10) / 10}°` : "--°";
   document.getElementById("wx-state").textContent = humanizeWeather(wx.state);
 
+  // Alarm
   const al = st.alarm || {};
+  lastAlarmState = al;
+  const localAl = al.local || {};
+  const alarmTile = document.getElementById("alarm-tile");
+  const isArmed = al.label && al.label !== "No alarm";
+  alarmTile.classList.toggle("alarm-armed", !!isArmed && !al.ringing);
+  alarmTile.classList.toggle("alarm-ringing", !!al.ringing);
   document.getElementById("alarm-lbl").textContent = al.label || "No alarm";
+  if (al.ringing) {
+    document.getElementById("alarm-sub").textContent = "RINGING · TAP TO STOP";
+  } else if (isArmed) {
+    const lightTag = (al.source === "local" ? localAl.full_blast_light : localAl.sync_ha_alarm_light) ? " · LIGHTS 100%" : "";
+    const srcTag = al.source === "ha" ? "PHONE" : "SET";
+    document.getElementById("alarm-sub").textContent = `${srcTag}${lightTag}`;
+  } else {
+    document.getElementById("alarm-sub").textContent = "Tap to set · Lights 100%";
+  }
 
+  const ringOverlay = document.getElementById("alarm-ring-overlay");
+  ringOverlay.classList.toggle("open", !!al.ringing);
+  if (al.ringing) {
+    document.getElementById("ring-title").textContent = localAl.label || "Alarm";
+    document.getElementById("ring-badge").textContent = localAl.full_blast_light !== false ? "Lights 100%" : "Wake Alarm";
+  }
+
+  // Top telemetry
   const hm = st.home || {};
-  document.getElementById("lbl-home").textContent = hm.present === true ? "Home" : (hm.present === false ? "Away" : "Room");
+  document.getElementById("lbl-home").textContent = hm.present === true ? "HOME" : (hm.present === false ? "AWAY" : "ROOM");
 
   currentDisplayMode = (st.display && st.display.mode) || "auto";
   const modeNames = { auto: "Auto", dim: "Dim", bright: "Bright" };
-  document.getElementById("display-mode-txt").textContent = `Display: ${modeNames[currentDisplayMode] || "Auto"}`;
-  document.getElementById("btn-night").textContent = `${modeNames[currentDisplayMode] || "Auto"} Dim`;
+  document.getElementById("btn-night").textContent = `Display: ${modeNames[currentDisplayMode] || "Auto"}`;
 
   activeTimers = st.timers || [];
 
   const sys = st.sys || {};
-  const llmDot = document.getElementById("dot-llm");
-  llmDot.className = "dot" + (sys.llm_ok ? "" : " off");
-  document.getElementById("lbl-llm").textContent = sys.llm_ok ? "LFM3 Ready" : "LFM3 Down";
-  document.getElementById("foot-hermes").textContent =
-    `Hermes: ${sys.hermes_configured ? "local" : "off"} · HA: ${sys.ha_configured ? "ok" : "off"}`;
-  document.getElementById("foot-mem").textContent =
-    sys.mem_avail_mb != null ? `Free RAM: ${sys.mem_avail_mb} MB` : "";
+  document.getElementById("dot-llm").className = "status-dot" + (sys.llm_ok ? "" : " off");
+  document.getElementById("lbl-llm").textContent = sys.llm_ok ? "LFM3" : "LLM OFF";
+  document.getElementById("foot-mem").textContent = sys.mem_avail_mb != null ? `${sys.mem_avail_mb}M` : "--";
 
   const bp = sys.batt_pct != null ? `${sys.batt_pct}%` : "--";
   const bv = sys.batt_v != null ? `${sys.batt_v.toFixed(2)}V` : "";
-  const bt = sys.batt_temp_c != null ? `${sys.batt_temp_c}°C` : "";
   const bState = sys.batt_state || "";
   const battEl = document.getElementById("foot-batt");
   battEl.className = "";
   if (bState === "charging") {
     battEl.classList.add("batt-chg");
-    battEl.textContent = `⚡ ${[bp, bv, bt].filter(Boolean).join(" · ")}`;
+    battEl.textContent = `⚡ ${[bp, bv].filter(Boolean).join(" ")}`;
   } else if (bState === "capped") {
-    battEl.textContent = `⚡ ${[bp, bv + " (capped)", bt].filter(Boolean).join(" · ")}`;
+    battEl.textContent = `⚡ ${[bp, bv].filter(Boolean).join(" ")}`;
   } else if (bState === "discharging") {
     battEl.classList.add("batt-warn");
-    battEl.textContent = `Battery: ${[bp, bv, "Discharging"].filter(Boolean).join(" · ")}`;
+    battEl.textContent = `${bp} ${bv} BATT`;
   } else {
-    battEl.textContent = `Battery: ${[bp, bv, bt].filter(Boolean).join(" · ")}`;
+    battEl.textContent = [bp, bv].filter(Boolean).join(" ");
   }
+
   tickClock();
 }
 
@@ -591,7 +1162,11 @@ async function post(url, body = {}) {
   }
 }
 
-document.getElementById("orb-btn").addEventListener("click", () => post("/api/listen"));
+// Voice & Action Bar controls
+document.getElementById("voice-bar").addEventListener("click", () => {
+  if (currentMode === "speaking" || currentMode === "thinking" || currentMode === "alarm") post("/api/stop");
+  else post("/api/listen");
+});
 document.getElementById("btn-listen").addEventListener("click", () => post("/api/listen"));
 document.getElementById("btn-stop").addEventListener("click", () => post("/api/stop"));
 document.getElementById("timer-cancel").addEventListener("click", () => post("/api/timer/cancel"));
@@ -603,12 +1178,16 @@ document.getElementById("btn-night").addEventListener("click", () => {
   const next = currentDisplayMode === "auto" ? "dim" : (currentDisplayMode === "dim" ? "bright" : "auto");
   post("/api/display", { mode: next });
 });
+document.getElementById("wx-tile").addEventListener("click", () => {
+  post("/api/chat", { text: "What is the weather today?", speak: true });
+});
+
 document.querySelectorAll(".chip").forEach((el) => {
   el.addEventListener("click", () => {
     sliderLockUntil = Date.now() + 1200;
     if (el.dataset.off) {
       setLightBar(0);
-      document.getElementById("light-pct").textContent = "Off";
+      document.getElementById("light-pct").textContent = "OFF";
       updateActiveChip(false, 0);
       post("/api/light", { action: "off" });
     } else {
@@ -621,7 +1200,74 @@ document.querySelectorAll(".chip").forEach((el) => {
   });
 });
 
-// ---- Rock-solid single-flight brightness slider ----
+// ---- Alarm Drawer & Ringing Overlay ----
+document.getElementById("alarm-tile").addEventListener("click", () => {
+  if (lastAlarmState && lastAlarmState.ringing) post("/api/alarm/dismiss");
+  else openAlarmModal();
+});
+document.getElementById("alarm-close").addEventListener("click", closeAlarmModal);
+document.getElementById("alarm-modal").addEventListener("click", (e) => {
+  if (e.target.id === "alarm-modal") closeAlarmModal();
+});
+document.querySelectorAll("[data-step]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const [unit, deltaRaw] = btn.dataset.step.split(":");
+    const delta = parseInt(deltaRaw, 10);
+    if (unit === "h") draftAlarm.hour = (draftAlarm.hour + delta + 24) % 24;
+    else draftAlarm.minute = (draftAlarm.minute + delta + 60) % 60;
+    draftAlarm.enabled = true;
+    renderAlarmDraft();
+  });
+});
+document.querySelectorAll("[data-set]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const [h, m] = btn.dataset.set.split(":").map((v) => parseInt(v, 10));
+    draftAlarm.hour = h;
+    draftAlarm.minute = m;
+    draftAlarm.enabled = true;
+    renderAlarmDraft();
+  });
+});
+document.querySelectorAll("[data-rel]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const mins = parseInt(btn.dataset.rel, 10);
+    const dt = new Date(Date.now() + mins * 60000);
+    draftAlarm.hour = dt.getHours();
+    draftAlarm.minute = dt.getMinutes();
+    draftAlarm.enabled = true;
+    renderAlarmDraft();
+  });
+});
+document.getElementById("tog-enabled").addEventListener("click", () => {
+  draftAlarm.enabled = !draftAlarm.enabled;
+  renderAlarmDraft();
+});
+document.getElementById("tog-light").addEventListener("click", () => {
+  draftAlarm.full_blast_light = !draftAlarm.full_blast_light;
+  renderAlarmDraft();
+});
+document.getElementById("tog-repeat").addEventListener("click", () => {
+  draftAlarm.repeat_daily = !draftAlarm.repeat_daily;
+  renderAlarmDraft();
+});
+document.getElementById("tog-ha-sync").addEventListener("click", () => {
+  draftAlarm.sync_ha_alarm_light = !draftAlarm.sync_ha_alarm_light;
+  renderAlarmDraft();
+});
+document.getElementById("alarm-save").addEventListener("click", async () => {
+  draftAlarm.enabled = true;
+  await post("/api/alarm", draftAlarm);
+  closeAlarmModal();
+});
+document.getElementById("alarm-off").addEventListener("click", async () => {
+  draftAlarm.enabled = false;
+  await post("/api/alarm", draftAlarm);
+  closeAlarmModal();
+});
+document.getElementById("btn-dismiss").addEventListener("click", () => post("/api/alarm/dismiss"));
+document.getElementById("btn-snooze").addEventListener("click", () => post("/api/alarm/snooze", { minutes: 9 }));
+
+// ---- Single-flight deduplicated brightness fader ----
 const lightBar = document.getElementById("light-bar");
 
 function pctFromClientX(clientX) {
@@ -642,9 +1288,7 @@ async function flushLightQueue() {
   } finally {
     lightInFlight = false;
     sliderLockUntil = Date.now() + 2000;
-    if (queuedLightPct != null) {
-      flushLightQueue();
-    }
+    if (queuedLightPct != null) flushLightQueue();
   }
 }
 
@@ -660,11 +1304,10 @@ function queueLightPct(pct, force = false) {
     return;
   }
   if (!lightThrottleTimer) {
-    const wait = Math.max(40, 220 - elapsed);
     lightThrottleTimer = setTimeout(() => {
       lightThrottleTimer = null;
       flushLightQueue();
-    }, wait);
+    }, Math.max(40, 220 - elapsed));
   }
 }
 
@@ -709,7 +1352,7 @@ function endLightDrag(source, clientX) {
 }
 
 lightBar.addEventListener("pointerdown", (e) => {
-  if (e.pointerType === "touch") return; // Touch handler owns touch events on WPE
+  if (e.pointerType === "touch") return;
   e.preventDefault();
   try { lightBar.setPointerCapture(e.pointerId); } catch (_) {}
   startLightDrag("pointer", e.clientX);
@@ -753,6 +1396,7 @@ document.addEventListener("pointerdown", () => {
   }
 }, { passive: true });
 
+document.getElementById("wx-icon").innerHTML = weatherIconSVG("partlycloudy");
 tickClock();
 setInterval(tickClock, 1000);
 
@@ -764,7 +1408,7 @@ function connectSSE() {
   es.onerror = () => {
     if (!sseDisconnected) {
       sseDisconnected = true;
-      document.getElementById("status-line").textContent = "Reconnecting…";
+      document.getElementById("status-line").textContent = "RECONNECTING…";
     }
     es.close();
     setTimeout(connectSSE, 3000);
