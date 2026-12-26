@@ -978,21 +978,38 @@ function fmtTime(sec) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+let lastClockStr = "";
+let lastDateStr = "";
+let lastTimerVisible = false;
+
 function tickClock() {
   const now = new Date();
   const hhmm = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
-  document.getElementById("clock").textContent = hhmm;
-  document.getElementById("ring-clock").textContent = hhmm;
-  document.getElementById("date").textContent =
-    now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  if (hhmm !== lastClockStr) {
+    lastClockStr = hhmm;
+    document.getElementById("clock").textContent = hhmm;
+  }
+  if (lastAlarmState && lastAlarmState.ringing) {
+    const rc = document.getElementById("ring-clock");
+    if (rc.textContent !== hhmm) rc.textContent = hhmm;
+  }
+  const dateStr = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  if (dateStr !== lastDateStr) {
+    lastDateStr = dateStr;
+    document.getElementById("date").textContent = dateStr;
+  }
 
   const banner = document.getElementById("timer-banner");
   if (activeTimers.length > 0) {
     const t = activeTimers[0];
     const rem = Math.max(0, t.end_ts - Date.now() / 1000);
     document.getElementById("timer-text").textContent = `${t.label.toUpperCase()} · ${fmtTime(rem)}`;
-    banner.classList.add("visible");
-  } else {
+    if (!lastTimerVisible) {
+      lastTimerVisible = true;
+      banner.classList.add("visible");
+    }
+  } else if (lastTimerVisible) {
+    lastTimerVisible = false;
     banner.classList.remove("visible");
   }
 }
