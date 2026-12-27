@@ -50,6 +50,7 @@ from tools import (
     select_forecast_dates,
     web_search,
 )
+from transit import TransitTracker
 
 logging.basicConfig(
     level=logging.INFO,
@@ -430,6 +431,14 @@ class PocoHub:
             "home": {"present": None},
             "display": {"mode": "auto", "brightness": BRIGHT_DAY, "max_brightness": 4095},
             "timers": [],  # [{id, label, end_ts, remaining_s}]
+            "transit": {
+                "configured": False,
+                "label": "",
+                "updated_at": None,
+                "live_count": 0,
+                "status": "off",
+                "departures": [],
+            },
             "sys": {
                 "llm_ok": False,
                 "hermes_configured": bool(HERMES_API_KEY and HERMES_API_URL),
@@ -485,9 +494,13 @@ class PocoHub:
         self.tts: TTSClient | None = None
         self.stt: MoonshineSTT | None = None
         self.clap = DoubleClapDetector()
+        self.transit = TransitTracker()
+        self._transit_syncing = False
 
         self._init_backlight()
         self._recompute_alarm_state(broadcast=False)
+        if self.transit.configured:
+            self.state["transit"] = self.transit.get_departures(vehicles={})
 
     # ---- SSE pub/sub ----
     def subscribe(self) -> queue.Queue[str]:
@@ -1199,6 +1212,31 @@ class PocoHub:
                 self.state["sys"] = new_sys
             self.broadcast()
 
+    # ---- Transit Departures ----
+    def refresh_transit(self) -> dict[str, Any]:
+        if not self.transit.configured:
+            return self.state["transit"]
+        new_tr = self.transit.get_departures()
+        if new_tr != self.state["transit"]:
+            with self.lock:
+                self.state["transit"] = new_tr
+            self.broadcast()
+        return new_tr
+
+    def _start_transit_sync(self, force: bool = False) -> None:
+        if not self.transit.configured or self._transit_syncing:
+            return
+        self._transit_syncing = True
+
+        def _worker() -> None:
+            try:
+                if self.transit.sync_gtfs(force=force):
+                    self.refresh_transit()
+            finally:
+                self._transit_syncing = False
+
+        threading.Thread(target=_worker, name="transit-sync", daemon=True).start()
+
     # ---- Timers ----
     def add_timer(self, seconds: int, label: str = "Timer") -> str:
         seconds = max(1, min(86400, int(seconds)))
@@ -1343,6 +1381,15 @@ class PocoHub:
             if 0 <= hr <= 23 and 0 <= mn <= 59:
                 self.set_local_alarm({"enabled": True, "hour": hr, "minute": mn, "full_blast_light": True})
                 return f"Alarm set for {hr:02d}:{mn:02d} with lights at 100 percent."
+
+        # Transit departures voice intent
+        if re.search(
+            r"\b(?:next\s+(?:bus|buses|tram|trams|departure|departures)|"
+            r"when\s+(?:is|does)\s+(?:the\s+)?next\s+(?:bus|tram)|"
+            r"bus\s+schedule|departures)\b",
+            s,
+        ):
+            return self.transit.spoken_summary(limit=3)
 
         # Next alarm
         if re.search(r"\b(next\s+alarm|when\s+is\s+my\s+alarm)\b", s):
@@ -1694,6 +1741,12 @@ class PocoHub:
                 self.refresh_sys_state()
                 self.update_backlight()
 
+            if self.transit.configured:
+                if tick % 30 == 0:
+                    self.refresh_transit()
+                if self.transit.cache_age_s() > 20 * 3600 and tick % 300 == 0:
+                    self._start_transit_sync(force=True)
+
             # Check snooze alarm
             if self._alarm_snooze_until is not None and now >= self._alarm_snooze_until:
                 self._alarm_snooze_until = None
@@ -2012,6 +2065,10 @@ class PocoHub:
             self.refresh_sys_state()
         except Exception as exc:
             log.warning("Initial state refresh error: %s", exc)
+        if self.transit.configured:
+            if self.transit.cache_age_s() >= 18 * 3600:
+                self._start_transit_sync(force=False)
+            threading.Thread(target=self.refresh_transit, name="transit-init", daemon=True).start()
         try:
             self.tts = TTSClient()
         except Exception as exc:
@@ -2157,6 +2214,10 @@ def make_handler(hub: PocoHub):
             if path == "/api/timer/cancel":
                 msg = hub.cancel_timers()
                 self._send_json(200, {"ok": True, "message": msg})
+                return
+            if path == "/api/transit/refresh":
+                tr = hub.refresh_transit()
+                self._send_json(200, {"ok": True, "transit": tr})
                 return
             if path == "/api/alarm":
                 alarm = hub.set_local_alarm(body)

@@ -78,6 +78,7 @@
     gap: clamp(10px, 1.6vh, 22px);
   }
   .clock-wrap {
+    width: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -99,8 +100,8 @@
     color: var(--ink-2);
   }
   .year-bar-wrap {
-    width: min(100%, 480px);
-    margin-top: clamp(12px, 1.6vh, 20px);
+    width: 100%;
+    margin-top: clamp(14px, 1.8vh, 22px);
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -119,7 +120,7 @@
   .year-track {
     position: relative;
     width: 100%;
-    height: 4px;
+    height: 5px;
     border-radius: 2px;
     background: #1a1d24;
     overflow: hidden;
@@ -128,7 +129,7 @@
     height: 100%;
     width: 0%;
     background: var(--amber);
-    border-right: 1px solid var(--ink);
+    border-right: 2px solid var(--ink);
   }
 
   /* Sculptural Monochrome/Amber Voice Bar */
@@ -274,45 +275,134 @@
     color: var(--amber);
   }
 
-  /* Precision 68px Fader */
-  #light-bar {
-    position: relative;
+  /* Live Transit Departures Board */
+  #transit-panel {
+    display: none;
     width: 100%;
-    height: 68px;
-    border-radius: 12px;
-    background: #07080a;
-    border: 1px solid var(--border-strong);
-    overflow: hidden;
-    touch-action: none;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: clamp(14px, 1.8vh, 22px) clamp(16px, 2.8vw, 24px);
+    text-align: left;
+    color: var(--ink);
     cursor: pointer;
-    margin-bottom: clamp(12px, 1.5vh, 18px);
   }
-  #light-fill {
-    position: absolute;
-    left: 0; top: 0; bottom: 0;
-    width: 0%;
-    background: linear-gradient(90deg, rgba(242,169,59,0.28), rgba(242,169,59,0.85));
-    border-right: 3px solid var(--ink);
-    pointer-events: none;
-  }
-  #light-fill.is-zero { border-right-color: transparent; }
-  #light-ticks {
-    position: absolute;
-    inset: 0;
+  #transit-panel.visible { display: block; }
+  #transit-panel:active { background: var(--panel-alt); }
+  .transit-head {
     display: flex;
-    justify-content: space-evenly;
-    align-items: flex-end;
-    padding-bottom: 8px;
-    pointer-events: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 6px;
   }
-  #light-ticks span {
-    width: 1px;
-    height: 10px;
-    background: rgba(245, 244, 240, 0.22);
+  .transit-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
   }
-  #light-ticks span.major { height: 18px; background: rgba(245, 244, 240, 0.36); }
+  .transit-icon {
+    width: clamp(18px, 3vw, 26px);
+    height: clamp(18px, 3vw, 26px);
+    color: var(--amber);
+    flex-shrink: 0;
+  }
+  #transit-label {
+    font-family: var(--mono);
+    font-size: clamp(12px, 2vw, 19px);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #transit-badge {
+    font-family: var(--mono);
+    font-size: clamp(11px, 1.7vw, 16px);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  #transit-badge.is-live { color: var(--green); }
+  #transit-rows {
+    display: flex;
+    flex-direction: column;
+  }
+  .dep-row {
+    display: grid;
+    grid-template-columns: clamp(54px, 9.5vw, 84px) 1fr auto;
+    align-items: center;
+    gap: clamp(10px, 2vw, 18px);
+    padding: clamp(8px, 1.1vh, 13px) 0;
+    border-bottom: 1px solid rgba(30, 33, 40, 0.7);
+  }
+  .dep-row:last-child { border-bottom: none; padding-bottom: 2px; }
+  .dep-line {
+    font-family: var(--mono);
+    font-size: clamp(15px, 2.7vw, 24px);
+    font-weight: 700;
+    text-align: center;
+    padding: 4px 0;
+    border-radius: 7px;
+    background: var(--panel-alt);
+    border: 1px solid var(--border-strong);
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .dep-line.express {
+    background: var(--amber-dim);
+    border-color: var(--amber-line);
+    color: var(--amber);
+  }
+  .dep-dest {
+    font-size: clamp(15px, 2.6vw, 24px);
+    color: var(--ink-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .dep-eta-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    white-space: nowrap;
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .dep-live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    display: inline-block;
+    align-self: center;
+  }
+  .dep-delay {
+    font-size: clamp(11px, 1.7vw, 15px);
+    color: var(--red);
+  }
+  .dep-eta {
+    font-size: clamp(16px, 2.9vw, 26px);
+    font-weight: 600;
+    color: var(--ink);
+    min-width: 68px;
+    text-align: right;
+  }
+  .dep-eta.now { color: var(--amber); }
+  .dep-empty {
+    font-family: var(--mono);
+    font-size: clamp(12px, 2vw, 18px);
+    color: var(--ink-3);
+    padding: 10px 0 4px;
+  }
 
-  /* Joined Segmented Hairline Preset Strip */
+  /* Joined Segmented Hairline Preset Strip (button-only light control) */
   .seg-strip {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
@@ -325,9 +415,9 @@
     border: none;
     border-right: 1px solid var(--border);
     color: var(--ink-2);
-    padding: clamp(11px, 1.4vh, 17px) 0;
+    padding: clamp(16px, 2.2vh, 26px) 0;
     font-family: var(--mono);
-    font-size: clamp(13px, 2.2vw, 20px);
+    font-size: clamp(14px, 2.5vw, 23px);
     letter-spacing: 0.04em;
     cursor: pointer;
   }
@@ -726,6 +816,21 @@
   </main>
 
   <section class="dock">
+    <button id="transit-panel" type="button" aria-label="Tap to hear next departures" style="grid-column: 1 / -1;">
+      <div class="transit-head">
+        <div class="transit-title-wrap">
+          <svg class="transit-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="3" width="16" height="14" rx="2"/>
+            <path d="M4 11h16"/><path d="M8 17v3"/><path d="M16 17v3"/>
+            <circle cx="8" cy="14" r="1" fill="currentColor"/><circle cx="16" cy="14" r="1" fill="currentColor"/>
+          </svg>
+          <span id="transit-label">Departures</span>
+        </div>
+        <span id="transit-badge">SCHED</span>
+      </div>
+      <div id="transit-rows"><div class="dep-empty">Loading schedule…</div></div>
+    </button>
+
     <div class="panel">
       <div class="panel-head">
         <div class="light-readout">
@@ -733,13 +838,6 @@
           <span id="light-pct">--%</span>
         </div>
         <button class="switch-btn" id="light-toggle" type="button">Off</button>
-      </div>
-      <div id="light-bar" role="slider" aria-label="Light brightness" aria-valuemin="1" aria-valuemax="100" aria-valuenow="50">
-        <div id="light-fill"></div>
-        <div id="light-ticks">
-          <span></span><span></span><span class="major"></span><span></span>
-          <span class="major"></span><span></span><span class="major"></span><span></span><span></span>
-        </div>
       </div>
       <div class="seg-strip">
         <button class="chip" data-pct="10" type="button">10%</button>
@@ -970,17 +1068,13 @@ let sseDisconnected = false;
 let lastWakeSend = 0;
 let lastWxKey = "";
 
-// Slider state (deduplicated touch/pointer + single-flight serialized POST + optimistic target)
-let draggingLight = false;
-let dragSource = null;
-let lastTouchEndAt = 0;
-let sliderLockUntil = 0;
-let optimisticLight = null; // {isOn: bool, pct: int}
-let lightInFlight = false;
-let queuedLightPct = null;
-let lastSentPct = null;
-let lastLightSendAt = 0;
-let lightThrottleTimer = null;
+// Light optimistic convergence hold for discrete buttons
+let lightLockUntil = 0;
+let optimisticLight = null; // {isOn: bool, pct: int|null}
+
+// Transit departures cache for live countdown ticks
+let currentTransit = null;
+let lastDepRenderBucket = -1;
 
 // Alarm drawer draft state (never clobbered by SSE while open)
 let alarmModalOpen = false;
@@ -995,19 +1089,64 @@ let draftAlarm = {
   repeat_daily: false,
 };
 
-function setLightBar(pct) {
-  const clamped = Math.max(0, Math.min(100, pct));
-  const fill = document.getElementById("light-fill");
-  fill.style.width = `${clamped}%`;
-  fill.classList.toggle("is-zero", clamped <= 0);
-  document.getElementById("light-bar").setAttribute("aria-valuenow", String(clamped));
-}
-
 function updateActiveChip(isOn, pct) {
   document.querySelectorAll(".chip").forEach((el) => {
     if (el.dataset.off) el.classList.toggle("active", !isOn);
     else el.classList.toggle("active", isOn && Math.abs(pct - parseInt(el.dataset.pct, 10)) <= 2);
   });
+}
+
+function escapeHtml(s) {
+  return String(s || "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+}
+
+function renderTransitBoard(tr) {
+  const panel = document.getElementById("transit-panel");
+  if (!tr || !tr.configured) {
+    panel.classList.remove("visible");
+    return;
+  }
+  panel.classList.add("visible");
+  document.getElementById("transit-label").textContent = tr.label || "Departures";
+  const badge = document.getElementById("transit-badge");
+  if (tr.status === "syncing" && (!tr.departures || !tr.departures.length)) {
+    badge.textContent = "SYNCING";
+    badge.className = "";
+  } else if (tr.live_count > 0) {
+    badge.textContent = `● LIVE (${tr.live_count})`;
+    badge.className = "is-live";
+  } else if (tr.status === "error") {
+    badge.textContent = "OFFLINE";
+    badge.className = "";
+  } else {
+    badge.textContent = "SCHED";
+    badge.className = "";
+  }
+
+  const rowsEl = document.getElementById("transit-rows");
+  const deps = tr.departures || [];
+  if (!deps.length) {
+    rowsEl.innerHTML = `<div class="dep-empty">${tr.status === "syncing" ? "Downloading schedule…" : "No departures in next 90 min"}</div>`;
+    return;
+  }
+  const nowSec = Date.now() / 1000;
+  let html = "";
+  for (const d of deps) {
+    const mins = Math.max(0, Math.round((d.eta_ts - nowSec) / 60));
+    const isNow = mins <= 1;
+    let etaTxt = isNow ? "NOW" : (mins > 45 ? d.sched_hhmm : `${mins} min`);
+    const isExp = /^5\d\d$|^N\d+|^E-?\d+/i.test(String(d.line || ""));
+    const liveDot = d.live ? '<span class="dep-live-dot" title="Live GPS"></span>' : "";
+    const delayTag = (d.live && d.delay_min >= 2) ? `<span class="dep-delay">+${d.delay_min}m</span>` : "";
+    html += `<div class="dep-row">` +
+      `<span class="dep-line${isExp ? " express" : ""}">${escapeHtml(d.line)}</span>` +
+      `<span class="dep-dest">${escapeHtml(d.headsign)}</span>` +
+      `<span class="dep-eta-wrap">${delayTag}${liveDot}<span class="dep-eta${isNow ? " now" : ""}">${etaTxt}</span></span>` +
+      `</div>`;
+  }
+  rowsEl.innerHTML = html;
 }
 
 function fmtTime(sec) {
@@ -1055,6 +1194,12 @@ function tickClock() {
     document.getElementById("year-day").textContent = `${yr} · DAY ${dayNum}/${totalDays}`;
     document.getElementById("year-pct").textContent = `${pctStr}%`;
     document.getElementById("year-fill").style.width = `${pctStr}%`;
+  }
+
+  const bucket = Math.floor(Date.now() / 15000);
+  if (currentTransit && currentTransit.configured && bucket !== lastDepRenderBucket) {
+    lastDepRenderBucket = bucket;
+    renderTransitBoard(currentTransit);
   }
 
   const banner = document.getElementById("timer-banner");
@@ -1143,25 +1288,31 @@ function applyState(st) {
   const l = st.light || {};
   const isOn = l.state === "on";
   const incomingPct = isOn ? (l.brightness_pct ?? 100) : 0;
-  let sliderLocked = draggingLight || Date.now() < sliderLockUntil;
-  if (sliderLocked && !draggingLight && optimisticLight) {
+  let lightLocked = Date.now() < lightLockUntil;
+  if (lightLocked && optimisticLight) {
     const matchesTarget =
       isOn === optimisticLight.isOn &&
       (!isOn || optimisticLight.pct == null || Math.abs(incomingPct - optimisticLight.pct) <= 2);
     if (matchesTarget) {
       optimisticLight = null;
-      sliderLockUntil = 0;
-      sliderLocked = false;
+      lightLockUntil = 0;
+      lightLocked = false;
     }
   }
-  if (!sliderLocked) {
+  if (!lightLocked) {
     optimisticLight = null;
     const toggleBtn = document.getElementById("light-toggle");
     toggleBtn.textContent = isOn ? "ON" : "OFF";
     toggleBtn.classList.toggle("is-on", isOn);
     document.getElementById("light-pct").textContent = isOn ? `${incomingPct}%` : "OFF";
-    setLightBar(incomingPct);
     updateActiveChip(isOn, incomingPct);
+  }
+
+  // Live transit departures
+  if (st.transit) {
+    currentTransit = st.transit;
+    lastDepRenderBucket = Math.floor(Date.now() / 15000);
+    renderTransitBoard(st.transit);
   }
 
   // Weather with inline SVG icon pack before temperature
@@ -1259,15 +1410,17 @@ document.getElementById("light-toggle").addEventListener("click", () => {
   const toggleBtn = document.getElementById("light-toggle");
   const nextOn = !toggleBtn.classList.contains("is-on");
   optimisticLight = { isOn: nextOn, pct: null };
-  sliderLockUntil = Date.now() + 4500;
+  lightLockUntil = Date.now() + 4500;
   toggleBtn.textContent = nextOn ? "ON" : "OFF";
   toggleBtn.classList.toggle("is-on", nextOn);
   if (!nextOn) {
     document.getElementById("light-pct").textContent = "OFF";
-    setLightBar(0);
     updateActiveChip(false, 0);
   }
   post("/api/light", { action: "toggle" });
+});
+document.getElementById("transit-panel").addEventListener("click", () => {
+  post("/api/chat", { text: "When is the next bus?", speak: true });
 });
 document.getElementById("btn-night").addEventListener("click", () => {
   const next = currentDisplayMode === "auto" ? "dim" : (currentDisplayMode === "dim" ? "bright" : "auto");
@@ -1280,25 +1433,21 @@ document.getElementById("wx-tile").addEventListener("click", () => {
 document.querySelectorAll(".chip").forEach((el) => {
   el.addEventListener("click", () => {
     const toggleBtn = document.getElementById("light-toggle");
-    sliderLockUntil = Date.now() + 4500;
+    lightLockUntil = Date.now() + 4500;
     if (el.dataset.off) {
       optimisticLight = { isOn: false, pct: 0 };
       toggleBtn.textContent = "OFF";
       toggleBtn.classList.remove("is-on");
-      setLightBar(0);
       document.getElementById("light-pct").textContent = "OFF";
       updateActiveChip(false, 0);
-      lastSentPct = null;
       post("/api/light", { action: "off" });
     } else {
       const pct = parseInt(el.dataset.pct, 10);
       optimisticLight = { isOn: true, pct };
       toggleBtn.textContent = "ON";
       toggleBtn.classList.add("is-on");
-      setLightBar(pct);
       document.getElementById("light-pct").textContent = `${pct}%`;
       updateActiveChip(true, pct);
-      lastSentPct = pct;
       post("/api/light", { action: "on", brightness_pct: pct });
     }
   });
@@ -1370,132 +1519,6 @@ document.getElementById("alarm-off").addEventListener("click", async () => {
 });
 document.getElementById("btn-dismiss").addEventListener("click", () => post("/api/alarm/dismiss"));
 document.getElementById("btn-snooze").addEventListener("click", () => post("/api/alarm/snooze", { minutes: 9 }));
-
-// ---- Single-flight deduplicated brightness fader ----
-const lightBar = document.getElementById("light-bar");
-
-function pctFromClientX(clientX) {
-  const rect = lightBar.getBoundingClientRect();
-  if (!rect.width) return 1;
-  const raw = (clientX - rect.left) / rect.width;
-  return Math.max(1, Math.min(100, Math.round(raw * 100)));
-}
-
-async function flushLightQueue() {
-  if (lightInFlight || queuedLightPct == null) return;
-  const pct = queuedLightPct;
-  queuedLightPct = null;
-  lightInFlight = true;
-  lastSentPct = pct;
-  lastLightSendAt = Date.now();
-  try {
-    await post("/api/light", { action: "on", brightness_pct: pct });
-  } finally {
-    lightInFlight = false;
-    sliderLockUntil = Date.now() + 4500;
-    if (queuedLightPct != null) flushLightQueue();
-  }
-}
-
-function queueLightPct(pct, force = false) {
-  queuedLightPct = pct;
-  const elapsed = Date.now() - lastLightSendAt;
-  if (force || (!lightInFlight && elapsed >= 220)) {
-    if (lightThrottleTimer) {
-      clearTimeout(lightThrottleTimer);
-      lightThrottleTimer = null;
-    }
-    flushLightQueue();
-    return;
-  }
-  if (!lightThrottleTimer) {
-    lightThrottleTimer = setTimeout(() => {
-      lightThrottleTimer = null;
-      flushLightQueue();
-    }, Math.max(40, 220 - elapsed));
-  }
-}
-
-function applyOptimisticSliderPct(pct) {
-  const toggleBtn = document.getElementById("light-toggle");
-  optimisticLight = { isOn: true, pct };
-  sliderLockUntil = Date.now() + 4500;
-  toggleBtn.textContent = "ON";
-  toggleBtn.classList.add("is-on");
-  setLightBar(pct);
-  document.getElementById("light-pct").textContent = `${pct}%`;
-  updateActiveChip(true, pct);
-}
-
-function startLightDrag(source, clientX) {
-  if (source === "pointer" && (Date.now() - lastTouchEndAt) < 400) return;
-  if (dragSource && dragSource !== source) return;
-  dragSource = source;
-  draggingLight = true;
-  const pct = pctFromClientX(clientX);
-  applyOptimisticSliderPct(pct);
-  queueLightPct(pct, true);
-}
-
-function moveLightDrag(source, clientX) {
-  if (!draggingLight || dragSource !== source) return;
-  const pct = pctFromClientX(clientX);
-  applyOptimisticSliderPct(pct);
-  queueLightPct(pct, false);
-}
-
-function endLightDrag(source, clientX) {
-  if (!draggingLight || dragSource !== source) return;
-  draggingLight = false;
-  dragSource = null;
-  if (source === "touch") lastTouchEndAt = Date.now();
-  if (clientX != null) {
-    const pct = pctFromClientX(clientX);
-    applyOptimisticSliderPct(pct);
-    // Avoid sending a duplicate POST on a simple tap when startLightDrag already sent this exact pct
-    if (pct !== lastSentPct || queuedLightPct != null) {
-      queueLightPct(pct, true);
-    }
-  } else if (queuedLightPct != null) {
-    flushLightQueue();
-  }
-}
-
-lightBar.addEventListener("pointerdown", (e) => {
-  if (e.pointerType === "touch") return;
-  e.preventDefault();
-  try { lightBar.setPointerCapture(e.pointerId); } catch (_) {}
-  startLightDrag("pointer", e.clientX);
-});
-lightBar.addEventListener("pointermove", (e) => {
-  if (e.pointerType === "touch" || !draggingLight) return;
-  e.preventDefault();
-  moveLightDrag("pointer", e.clientX);
-});
-lightBar.addEventListener("pointerup", (e) => {
-  if (e.pointerType === "touch") return;
-  endLightDrag("pointer", e.clientX);
-});
-lightBar.addEventListener("pointercancel", (e) => {
-  if (e.pointerType === "touch") return;
-  endLightDrag("pointer", null);
-});
-
-lightBar.addEventListener("touchstart", (e) => {
-  if (!e.touches || !e.touches.length) return;
-  e.preventDefault();
-  startLightDrag("touch", e.touches[0].clientX);
-}, { passive: false });
-lightBar.addEventListener("touchmove", (e) => {
-  if (!draggingLight || !e.touches || !e.touches.length) return;
-  e.preventDefault();
-  moveLightDrag("touch", e.touches[0].clientX);
-}, { passive: false });
-lightBar.addEventListener("touchend", (e) => {
-  const x = (e.changedTouches && e.changedTouches.length) ? e.changedTouches[0].clientX : null;
-  endLightDrag("touch", x);
-});
-lightBar.addEventListener("touchcancel", () => endLightDrag("touch", null));
 
 // Any tap wakes dimmed night screen (rate-limited to once every 5s)
 document.addEventListener("pointerdown", () => {

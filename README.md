@@ -8,7 +8,7 @@ It turns a repurposed phone into a fast, touch-friendly nightstand/desk display 
 - **Natural local neural TTS** (`Chotu-TTS-v0.3` `af_heart`, ~8× faster than real-time at ~104 MB RSS, isolated in a worker subprocess to avoid ONNX schema collisions)
 - **3-tier assistant router** with fast local intents, a 2-turn `LFM3-Omni-2B` tool-calling loop, and optional escalation to a local Hermes Agent profile
 - **Rich tool suite**: web search (Brave Search API or SearXNG optional; zero-CAPTCHA DuckDuckGo Instant Answer + Google News RSS + Wikipedia default), multi-day weather forecasts (Home Assistant daily forecast + Open-Meteo for any city), Wikipedia lookup, safe math & unit conversions (`sympy` / `pint`, lazy-loaded), live room status, light control, timers, and display brightness modes
-- **Lightweight DRM kiosk UI** (`cog -P drm`, matte industrial desk-display layout, inline SVG weather icon pack, interactive alarm drawer synced with 100% wake light, zero continuous CSS animations, SSE live updates, anti-burn-in pixel drift, single-flight non-jumping touch brightness bar, automatic night dimming, and charging/battery-cap status)
+- **Lightweight DRM kiosk UI** (`cog -P drm`, matte industrial desk-display layout, full-width year progress bar, inline SVG weather icon pack, optional live GTFS + GPS departures board, interactive alarm drawer synced with 100% wake light, zero continuous CSS animations, SSE live updates, anti-burn-in pixel drift, button-only optimistic light controls, automatic night dimming, and charging/battery-cap status)
 
 ## Architecture
 
@@ -34,6 +34,7 @@ flowchart LR
 | `poco_hub.py` | Main daemon: HTTP/SSE server, audio loop, 3-tier router, HA/backlight/timer orchestration |
 | `audio_dsp.py` | `DoubleClapDetector` FFT classifier and `normalize_for_stt` far-field AGC |
 | `tools.py` | OpenAI function-calling schemas (`LLM_TOOLS`) and tool executors |
+| `transit.py` | Optional generic GTFS static schedule + live GPS vehicle delay departure tracker |
 | `tts_worker.py` | Isolated `libvibeos-speech` Chotu-TTS-v0.3 subprocess worker |
 | `static/index.html` | Single-file DRM kiosk frontend |
 | `deploy/` | Example `env.example`, systemd units, backlight udev rule, slot cache restorer |
@@ -67,6 +68,7 @@ flowchart LR
 | `POST` | `/api/alarm` | Configure persistent alarm & full-blast wake light (`enabled`, `hour`, `minute`, `full_blast_light`, `sync_ha_alarm_light`, `repeat_daily`) |
 | `POST` | `/api/alarm/dismiss` | Stop ringing alarm |
 | `POST` | `/api/alarm/snooze` | Snooze ringing alarm (`{"minutes": 9}`) |
+| `POST` | `/api/transit/refresh` | Force refresh live GTFS departure countdowns |
 | `POST` | `/api/chat` | `{"text": "...", "speak": false}` |
 | `POST` | `/api/clap-test` | Trigger the double-clap light toggle path |
 
