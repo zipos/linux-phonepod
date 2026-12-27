@@ -458,10 +458,11 @@ class PocoHub:
         self._llm_lock = threading.Lock()
         self._threads: list[threading.Thread] = []
 
-        # Light race protection
+        # Light race protection & optimistic convergence hold
         self._light_lock = threading.Lock()
         self._light_seq = 0
         self._light_set_at = 0.0
+        self._light_target: dict[str, Any] | None = None
         self._light_refresh_timer: threading.Timer | None = None
 
         # Short rolling chat history (auto-expires after HISTORY_TTL_S)
@@ -1000,24 +1001,42 @@ class PocoHub:
         if not HA_TOKEN:
             return
         changed = False
-        # Avoid yanking the slider back while a drag/update is settling in Home Assistant
-        if (time.monotonic() - self._light_set_at) >= 2.2:
-            light_st = self.ha_get_state(HA_LIGHT_ENTITY)
-            if light_st:
-                st = light_st.get("state", "unknown")
-                attrs = light_st.get("attributes") or {}
-                b = attrs.get("brightness")
-                pct = int(round(b * 100 / 255)) if isinstance(b, (int, float)) else (100 if st == "on" else 0)
-                new_light = {
-                    "entity_id": HA_LIGHT_ENTITY,
-                    "state": st,
-                    "brightness_pct": pct,
-                    "reachable": st not in ("unavailable", "unknown"),
-                }
-                if new_light != self.state["light"]:
-                    with self.lock:
-                        self.state["light"] = new_light
-                    changed = True
+        reconcile_delay: float | None = None
+        light_st = self.ha_get_state(HA_LIGHT_ENTITY)
+        if light_st:
+            st = light_st.get("state", "unknown")
+            attrs = light_st.get("attributes") or {}
+            b = attrs.get("brightness")
+            pct = int(round(b * 100 / 255)) if isinstance(b, (int, float)) else (100 if st == "on" else 0)
+            new_light = {
+                "entity_id": HA_LIGHT_ENTITY,
+                "state": st,
+                "brightness_pct": pct,
+                "reachable": st not in ("unavailable", "unknown"),
+            }
+            apply_light = True
+            with self.lock:
+                target = self._light_target
+                elapsed = time.monotonic() - self._light_set_at
+                if target is not None and elapsed < 6.0:
+                    t_state = target["state"]
+                    t_pct = target["brightness_pct"]
+                    matched = (st == t_state) and (
+                        t_state != "on" or t_pct is None or abs(pct - t_pct) <= 2
+                    )
+                    if matched:
+                        self._light_target = None
+                    else:
+                        apply_light = False
+                        reconcile_delay = max(0.8, 6.5 - elapsed)
+                elif target is not None:
+                    self._light_target = None
+            if apply_light and new_light != self.state["light"]:
+                with self.lock:
+                    self.state["light"] = new_light
+                changed = True
+        if reconcile_delay is not None:
+            self._schedule_light_refresh(reconcile_delay)
 
         wx = self.ha_get_state(HA_WEATHER_ENTITY)
         if wx:
@@ -1080,16 +1099,20 @@ class PocoHub:
 
             if action == "toggle":
                 cur_on = self.state["light"]["state"] == "on"
-                self.state["light"]["state"] = "off" if cur_on else "on"
+                target_state = "off" if cur_on else "on"
+                self.state["light"]["state"] = target_state
                 if not cur_on and not self.state["light"].get("brightness_pct"):
                     self.state["light"]["brightness_pct"] = 100
+                self._light_target = {"state": target_state, "brightness_pct": None}
             elif action == "off":
                 self.state["light"]["state"] = "off"
+                self._light_target = {"state": "off", "brightness_pct": None}
             else:
                 self.state["light"]["state"] = "on"
                 if brightness_pct is not None:
                     brightness_pct = max(1, min(100, int(brightness_pct)))
                     self.state["light"]["brightness_pct"] = brightness_pct
+                self._light_target = {"state": "on", "brightness_pct": brightness_pct}
         self.broadcast()
 
         with self._light_lock:
@@ -1114,8 +1137,10 @@ class PocoHub:
 
             with self.lock:
                 self._light_set_at = time.monotonic()
+                if not ok:
+                    self._light_target = None
 
-        self._schedule_light_refresh(1.6)
+        self._schedule_light_refresh(4.5 if ok else 0.8)
         return ok, msg
 
     # ---- System stats ----
@@ -1209,13 +1234,39 @@ class PocoHub:
             self.cancel_timers()
             return "Okay."
 
-        # Light percentage
+        # Light percentage (digits or spoken words like "fifty percent")
+        pct_val: int | None = None
         m = re.search(r"\b(?:light|lights|lamp|bulb)\b.*?\b(\d{1,3})\s*(?:%|percent)\b", s)
         if not m:
             m = re.search(r"\b(?:dim|set|brightness)\b.*?\b(\d{1,3})\s*(?:%|percent)\b", s)
         if m:
-            pct = max(1, min(100, int(m.group(1))))
-            _, msg = self.control_light("on", pct)
+            pct_val = max(1, min(100, int(m.group(1))))
+        else:
+            word_pcts = {
+                "seventy five": 75,
+                "twenty five": 25,
+                "one hundred": 100,
+                "hundred": 100,
+                "ninety": 90,
+                "eighty": 80,
+                "seventy": 70,
+                "sixty": 60,
+                "fifty": 50,
+                "forty": 40,
+                "thirty": 30,
+                "twenty": 20,
+                "ten": 10,
+            }
+            wm = re.search(
+                r"\b(?:light|lights|lamp|bulb|dim|set|brightness)\b.*?\b("
+                + "|".join(word_pcts.keys())
+                + r")\s*(?:%|percent)\b",
+                s,
+            )
+            if wm:
+                pct_val = word_pcts[wm.group(1)]
+        if pct_val is not None:
+            _, msg = self.control_light("on", pct_val)
             return msg
 
         if re.search(r"\b(turn\s+off|switch\s+off|shut\s+off|kill)\s+(the\s+)?(room\s+|bedroom\s+)?(light|lights|lamp|bulb)\b", s) or s in ("lights off", "light off"):

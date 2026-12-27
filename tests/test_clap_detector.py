@@ -171,6 +171,30 @@ class TestDoubleClapDetector(unittest.TestCase):
         frames[15] = c1
         self.assertEqual(_run_frames(det, frames), 1)
 
+    def _make_knuckle_crack(self, peak: float = 0.58) -> np.ndarray:
+        # Brief 1.5 ms needle spike in broadband noise -> high crest factor (~6-9), low RMS (~0.065-0.09)
+        f = np.zeros(FRAME_SAMPLES, dtype=np.float32)
+        spike = self.rng.normal(0.0, 1.0, 24).astype(np.float32)
+        spike = spike / max(float(np.max(np.abs(spike))), 1e-6) * peak
+        f[100:124] = spike
+        return f
+
+    def test_double_knuckle_crack_rejected(self) -> None:
+        det = DoubleClapDetector()
+        frames = self._silence(90)
+        _place_signal(frames, 15, [self._make_knuckle_crack(0.58)])
+        _place_signal(frames, 26, [self._make_knuckle_crack(0.62)])
+        self.assertEqual(_run_frames(det, frames), 0)
+
+    def test_pre_burst_triple_crack_rejected(self) -> None:
+        # Mimics journal 13:46:56 (0.08s pre-crack followed by 0.22s pair)
+        det = DoubleClapDetector()
+        frames = self._silence(100)
+        _place_signal(frames, 15, [_make_clap_frame(self.rng, 0.45)])
+        _place_signal(frames, 19, [_make_clap_frame(self.rng, 0.46)])  # 0.08s gap -> pre-burst
+        _place_signal(frames, 30, [_make_clap_frame(self.rng, 0.55)])  # 0.22s later
+        self.assertEqual(_run_frames(det, frames), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

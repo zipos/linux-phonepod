@@ -43,8 +43,8 @@ class DoubleClapDetector:
 
     def __init__(
         self,
-        min_gap_s: float = 0.12,
-        max_gap_s: float = 0.75,
+        min_gap_s: float = 0.13,
+        max_gap_s: float = 0.55,
         refractory_s: float = 1.2,
         burst_guard_s: float = 0.24,
     ) -> None:
@@ -123,14 +123,27 @@ class DoubleClapDetector:
                     return False
 
                 gap = clap_t - self._last_clap_t if self._last_clap_t > 0.0 else -1.0
+                # Pre-burst poisoning fix: rapid crack/clatter (<min_gap_s) resets pair + cools down
+                if 0.0 < gap < self.min_gap_s:
+                    log.info(
+                        "Clap pre-burst rejected (gap=%.2fs peak=%.2f rms=%.3f crest=%.2f)",
+                        gap, p["peak"], p["rms"], p["crest"],
+                    )
+                    self._clear_pair()
+                    self._refractory_until = now + 0.65
+                    return False
+
                 log.info(
-                    "Clap impulse confirmed (peak=%.2f rms=%.3f flat=%.2f top3=%.2f low=%.2f gap=%.2fs)",
-                    p["peak"], p["rms"], p["flat"], p["top3"], p["low_r"], gap,
+                    "Clap impulse confirmed (peak=%.2f rms=%.3f crest=%.2f flat=%.2f top3=%.2f low=%.2f gap=%.2fs)",
+                    p["peak"], p["rms"], p["crest"], p["flat"], p["top3"], p["low_r"], gap,
                 )
                 if self.min_gap_s <= gap <= self.max_gap_s and now >= self._refractory_until:
                     amp_ratio = p["peak"] / max(self._last_clap_peak, 1e-6)
                     amp_ok = 0.28 <= amp_ratio <= 3.5
                     min_rms = min(self._last_clap_rms, p["rms"])
+                    max_rms = max(self._last_clap_rms, p["rms"])
+                    avg_rms = (self._last_clap_rms + p["rms"]) / 2.0
+                    energy_ok = avg_rms >= 0.115 and max_rms >= 0.125
 
                     inter = self._inter_rms
                     # Trim at most 1 leading frame for clap-1 reverb tail when plenty of samples exist
@@ -146,13 +159,13 @@ class DoubleClapDetector:
                         min_v = med_v = -1.0
                         valley_ok = False
 
-                    if amp_ok and valley_ok:
+                    if amp_ok and energy_ok and valley_ok:
                         self._fire_at = now + self.burst_guard_s
                         self._inter_rms.clear()
                         return False
                     log.info(
-                        "Clap pair rejected (gap=%.2fs amp_ratio=%.2f min_v=%.3f med_v=%.3f min_rms=%.3f n=%d)",
-                        gap, amp_ratio, min_v, med_v, min_rms, len(valley),
+                        "Clap pair rejected (gap=%.2fs amp_ratio=%.2f avg_rms=%.3f max_rms=%.3f min_v=%.3f med_v=%.3f min_rms=%.3f n=%d)",
+                        gap, amp_ratio, avg_rms, max_rms, min_v, med_v, min_rms, len(valley),
                     )
 
                 self._last_clap_t = clap_t
@@ -167,12 +180,14 @@ class DoubleClapDetector:
 
         # Detect new sharp broadband impulse attack BEFORE appending to _inter_rms
         # so clap-2's onset frame never contaminates the inter-clap valley calculation.
-        peak_thresh = max(0.28, 16.0 * self.noise_peak)
-        rms_thresh = max(0.038, 7.0 * self.noise_rms)
+        peak_thresh = max(0.40, 18.0 * self.noise_peak)
+        rms_thresh = max(0.095, 10.0 * self.noise_rms)
+        crest = peak / max(rms, 1e-6)
         if (
             now >= self._refractory_until
             and peak >= peak_thresh
             and rms >= rms_thresh
+            and crest <= 4.9
             and rms >= 3.5 * max(prev_rms, self.noise_rms)
         ):
             spec = np.fft.rfft(frame * _HANN_WIN)
@@ -194,6 +209,7 @@ class DoubleClapDetector:
                     "t": now,
                     "rms": rms,
                     "peak": peak,
+                    "crest": crest,
                     "flat": flat,
                     "top3": top3_ratio,
                     "low_r": low_ratio,

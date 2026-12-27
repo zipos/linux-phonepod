@@ -98,6 +98,38 @@
     letter-spacing: 0.02em;
     color: var(--ink-2);
   }
+  .year-bar-wrap {
+    width: min(100%, 480px);
+    margin-top: clamp(12px, 1.6vh, 20px);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .year-bar-meta {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: clamp(10px, 1.6vw, 15px);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+  #year-pct { color: var(--ink-2); }
+  .year-track {
+    position: relative;
+    width: 100%;
+    height: 4px;
+    border-radius: 2px;
+    background: #1a1d24;
+    overflow: hidden;
+  }
+  #year-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--amber);
+    border-right: 1px solid var(--ink);
+  }
 
   /* Sculptural Monochrome/Amber Voice Bar */
   #voice-bar {
@@ -663,6 +695,13 @@
     <div class="clock-wrap">
       <div id="clock">--:--</div>
       <div id="date"></div>
+      <div class="year-bar-wrap" aria-label="Year progress">
+        <div class="year-bar-meta">
+          <span id="year-day">--</span>
+          <span id="year-pct">--%</span>
+        </div>
+        <div class="year-track"><div id="year-fill"></div></div>
+      </div>
     </div>
 
     <button id="voice-bar" type="button" aria-label="Tap to speak or stop">
@@ -931,13 +970,15 @@ let sseDisconnected = false;
 let lastWakeSend = 0;
 let lastWxKey = "";
 
-// Slider state (deduplicated touch/pointer + single-flight serialized POST)
+// Slider state (deduplicated touch/pointer + single-flight serialized POST + optimistic target)
 let draggingLight = false;
 let dragSource = null;
 let lastTouchEndAt = 0;
 let sliderLockUntil = 0;
+let optimisticLight = null; // {isOn: bool, pct: int}
 let lightInFlight = false;
 let queuedLightPct = null;
+let lastSentPct = null;
 let lastLightSendAt = 0;
 let lightThrottleTimer = null;
 
@@ -980,6 +1021,7 @@ function fmtTime(sec) {
 
 let lastClockStr = "";
 let lastDateStr = "";
+let lastYearKey = "";
 let lastTimerVisible = false;
 
 function tickClock() {
@@ -997,6 +1039,22 @@ function tickClock() {
   if (dateStr !== lastDateStr) {
     lastDateStr = dateStr;
     document.getElementById("date").textContent = dateStr;
+  }
+
+  // Year progress bar (leap-year aware, updates DOM only when 0.1% or day changes)
+  const yr = now.getFullYear();
+  const yearStart = new Date(yr, 0, 1);
+  const yearEnd = new Date(yr + 1, 0, 1);
+  const totalDays = Math.round((yearEnd - yearStart) / 86400000);
+  const dayNum = Math.floor((now - yearStart) / 86400000) + 1;
+  const pctNum = Math.max(0, Math.min(100, ((now - yearStart) / (yearEnd - yearStart)) * 100));
+  const pctStr = pctNum.toFixed(1);
+  const yKey = `${yr}:${dayNum}:${pctStr}`;
+  if (yKey !== lastYearKey) {
+    lastYearKey = yKey;
+    document.getElementById("year-day").textContent = `${yr} · DAY ${dayNum}/${totalDays}`;
+    document.getElementById("year-pct").textContent = `${pctStr}%`;
+    document.getElementById("year-fill").style.width = `${pctStr}%`;
   }
 
   const banner = document.getElementById("timer-banner");
@@ -1081,19 +1139,29 @@ function applyState(st) {
     : (st.last_event || "Tap to speak or ask anything");
   document.getElementById("reply").textContent = st.reply || "";
 
-  // Light
+  // Light (optimistic convergence hold prevents stale HA snap-backs)
   const l = st.light || {};
   const isOn = l.state === "on";
-  const toggleBtn = document.getElementById("light-toggle");
-  toggleBtn.textContent = isOn ? "ON" : "OFF";
-  toggleBtn.classList.toggle("is-on", isOn);
-
-  const sliderLocked = draggingLight || Date.now() < sliderLockUntil;
+  const incomingPct = isOn ? (l.brightness_pct ?? 100) : 0;
+  let sliderLocked = draggingLight || Date.now() < sliderLockUntil;
+  if (sliderLocked && !draggingLight && optimisticLight) {
+    const matchesTarget =
+      isOn === optimisticLight.isOn &&
+      (!isOn || optimisticLight.pct == null || Math.abs(incomingPct - optimisticLight.pct) <= 2);
+    if (matchesTarget) {
+      optimisticLight = null;
+      sliderLockUntil = 0;
+      sliderLocked = false;
+    }
+  }
   if (!sliderLocked) {
-    const pct = isOn ? (l.brightness_pct ?? 100) : 0;
-    document.getElementById("light-pct").textContent = isOn ? `${pct}%` : "OFF";
-    setLightBar(pct);
-    updateActiveChip(isOn, pct);
+    optimisticLight = null;
+    const toggleBtn = document.getElementById("light-toggle");
+    toggleBtn.textContent = isOn ? "ON" : "OFF";
+    toggleBtn.classList.toggle("is-on", isOn);
+    document.getElementById("light-pct").textContent = isOn ? `${incomingPct}%` : "OFF";
+    setLightBar(incomingPct);
+    updateActiveChip(isOn, incomingPct);
   }
 
   // Weather with inline SVG icon pack before temperature
@@ -1188,7 +1256,17 @@ document.getElementById("btn-listen").addEventListener("click", () => post("/api
 document.getElementById("btn-stop").addEventListener("click", () => post("/api/stop"));
 document.getElementById("timer-cancel").addEventListener("click", () => post("/api/timer/cancel"));
 document.getElementById("light-toggle").addEventListener("click", () => {
-  sliderLockUntil = 0;
+  const toggleBtn = document.getElementById("light-toggle");
+  const nextOn = !toggleBtn.classList.contains("is-on");
+  optimisticLight = { isOn: nextOn, pct: null };
+  sliderLockUntil = Date.now() + 4500;
+  toggleBtn.textContent = nextOn ? "ON" : "OFF";
+  toggleBtn.classList.toggle("is-on", nextOn);
+  if (!nextOn) {
+    document.getElementById("light-pct").textContent = "OFF";
+    setLightBar(0);
+    updateActiveChip(false, 0);
+  }
   post("/api/light", { action: "toggle" });
 });
 document.getElementById("btn-night").addEventListener("click", () => {
@@ -1201,17 +1279,26 @@ document.getElementById("wx-tile").addEventListener("click", () => {
 
 document.querySelectorAll(".chip").forEach((el) => {
   el.addEventListener("click", () => {
-    sliderLockUntil = Date.now() + 1200;
+    const toggleBtn = document.getElementById("light-toggle");
+    sliderLockUntil = Date.now() + 4500;
     if (el.dataset.off) {
+      optimisticLight = { isOn: false, pct: 0 };
+      toggleBtn.textContent = "OFF";
+      toggleBtn.classList.remove("is-on");
       setLightBar(0);
       document.getElementById("light-pct").textContent = "OFF";
       updateActiveChip(false, 0);
+      lastSentPct = null;
       post("/api/light", { action: "off" });
     } else {
       const pct = parseInt(el.dataset.pct, 10);
+      optimisticLight = { isOn: true, pct };
+      toggleBtn.textContent = "ON";
+      toggleBtn.classList.add("is-on");
       setLightBar(pct);
       document.getElementById("light-pct").textContent = `${pct}%`;
       updateActiveChip(true, pct);
+      lastSentPct = pct;
       post("/api/light", { action: "on", brightness_pct: pct });
     }
   });
@@ -1299,12 +1386,13 @@ async function flushLightQueue() {
   const pct = queuedLightPct;
   queuedLightPct = null;
   lightInFlight = true;
+  lastSentPct = pct;
   lastLightSendAt = Date.now();
   try {
     await post("/api/light", { action: "on", brightness_pct: pct });
   } finally {
     lightInFlight = false;
-    sliderLockUntil = Date.now() + 2000;
+    sliderLockUntil = Date.now() + 4500;
     if (queuedLightPct != null) flushLightQueue();
   }
 }
@@ -1328,26 +1416,31 @@ function queueLightPct(pct, force = false) {
   }
 }
 
+function applyOptimisticSliderPct(pct) {
+  const toggleBtn = document.getElementById("light-toggle");
+  optimisticLight = { isOn: true, pct };
+  sliderLockUntil = Date.now() + 4500;
+  toggleBtn.textContent = "ON";
+  toggleBtn.classList.add("is-on");
+  setLightBar(pct);
+  document.getElementById("light-pct").textContent = `${pct}%`;
+  updateActiveChip(true, pct);
+}
+
 function startLightDrag(source, clientX) {
   if (source === "pointer" && (Date.now() - lastTouchEndAt) < 400) return;
   if (dragSource && dragSource !== source) return;
   dragSource = source;
   draggingLight = true;
-  sliderLockUntil = Date.now() + 2000;
   const pct = pctFromClientX(clientX);
-  setLightBar(pct);
-  document.getElementById("light-pct").textContent = `${pct}%`;
-  updateActiveChip(true, pct);
+  applyOptimisticSliderPct(pct);
   queueLightPct(pct, true);
 }
 
 function moveLightDrag(source, clientX) {
   if (!draggingLight || dragSource !== source) return;
-  sliderLockUntil = Date.now() + 2000;
   const pct = pctFromClientX(clientX);
-  setLightBar(pct);
-  document.getElementById("light-pct").textContent = `${pct}%`;
-  updateActiveChip(true, pct);
+  applyOptimisticSliderPct(pct);
   queueLightPct(pct, false);
 }
 
@@ -1356,13 +1449,13 @@ function endLightDrag(source, clientX) {
   draggingLight = false;
   dragSource = null;
   if (source === "touch") lastTouchEndAt = Date.now();
-  sliderLockUntil = Date.now() + 2000;
   if (clientX != null) {
     const pct = pctFromClientX(clientX);
-    setLightBar(pct);
-    document.getElementById("light-pct").textContent = `${pct}%`;
-    updateActiveChip(true, pct);
-    queueLightPct(pct, true);
+    applyOptimisticSliderPct(pct);
+    // Avoid sending a duplicate POST on a simple tap when startLightDrag already sent this exact pct
+    if (pct !== lastSentPct || queuedLightPct != null) {
+      queueLightPct(pct, true);
+    }
   } else if (queuedLightPct != null) {
     flushLightQueue();
   }

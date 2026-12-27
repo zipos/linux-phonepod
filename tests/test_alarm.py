@@ -97,6 +97,50 @@ class TestAlarmSystem(unittest.TestCase):
         self.assertIn("off", (reply3 or "").lower())
         self.assertFalse(hub.state["alarm"]["local"]["enabled"])
 
+    def test_optimistic_light_hold_and_word_brightness(self) -> None:
+        import time
+        hub = self._make_hub()
+        orig_ha_token = poco_hub.HA_TOKEN
+        poco_hub.HA_TOKEN = "dummy"
+        try:
+            hub.ha_call_service = lambda domain, service, data: True
+            # Word brightness intent (matches logged "Dirt lights do like fifty percent.")
+            hub.control_light = poco_hub.PocoHub.control_light.__get__(hub, poco_hub.PocoHub)
+            reply = hub._try_fast_intent("Dirt lights do like fifty percent.")
+            self.assertEqual(reply, "Light set to 50 percent.")
+            self.assertEqual(hub.state["light"]["brightness_pct"], 50)
+            self.assertEqual(hub._light_target, {"state": "on", "brightness_pct": 50})
+
+            # Stale HA response (100%) within 6s must be ignored
+            hub.ha_get_state = lambda eid: (
+                {"state": "on", "attributes": {"brightness": 255}} if eid == poco_hub.HA_LIGHT_ENTITY else None
+            )
+            hub.refresh_ha_state()
+            self.assertEqual(hub.state["light"]["brightness_pct"], 50)
+            self.assertIsNotNone(hub._light_target)
+
+            # Matching HA response (50% = 128) clears the hold
+            hub.ha_get_state = lambda eid: (
+                {"state": "on", "attributes": {"brightness": 128}} if eid == poco_hub.HA_LIGHT_ENTITY else None
+            )
+            hub.refresh_ha_state()
+            self.assertEqual(hub.state["light"]["brightness_pct"], 50)
+            self.assertIsNone(hub._light_target)
+
+            # After 6s hold expires, external HA changes (25% = 64) are accepted
+            hub._light_target = {"state": "on", "brightness_pct": 80}
+            hub._light_set_at = time.monotonic() - 7.0
+            hub.ha_get_state = lambda eid: (
+                {"state": "on", "attributes": {"brightness": 64}} if eid == poco_hub.HA_LIGHT_ENTITY else None
+            )
+            hub.refresh_ha_state()
+            self.assertEqual(hub.state["light"]["brightness_pct"], 25)
+            self.assertIsNone(hub._light_target)
+        finally:
+            poco_hub.HA_TOKEN = orig_ha_token
+            if hub._light_refresh_timer is not None:
+                hub._light_refresh_timer.cancel()
+
 
 if __name__ == "__main__":
     unittest.main()
